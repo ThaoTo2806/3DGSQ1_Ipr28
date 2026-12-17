@@ -1,0 +1,263 @@
+# Cell R2.TEST (A) — Evaluate one scene at 7K and 30K
+import csv
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from contextlib import contextmanager
+from pathlib import Path
+from statistics import mean
+
+import torch
+from PIL import Image
+
+WORK = Path("/kaggle/working")
+INPUT = Path("/kaggle/input")
+REPO = WORK / "3DGSQ1_Ipr28"
+MANIFEST = WORK / "3dgs_data/reproduction_scene_paths.json"
+EXPORT = WORK / "3dgs_test_exports"
+EXPORT.mkdir(parents=True, exist_ok=True)
+COMMIT = "54c035f7834b564019656c3e3fcc3646292f727d"
+STEPS = (7000, 30000)
+METRICS = ("PSNR", "SSIM", "LPIPS")
+
+# Scene: run ID, benchmark, image directory.
+CATALOG = {
+    "truck":     ("R01A_truck",     "Tanks & Temples", "images"),
+    "train":     ("R01B_train",     "Tanks & Temples", "images"),
+    "bicycle":   ("R02A_bicycle",   "Mip-NeRF 360",    "images_4"),
+    "flowers":   ("R02B_flowers",   "Mip-NeRF 360",    "images_4"),
+    "room":      ("R02A_room",      "Mip-NeRF 360",    "images_2"),
+    "counter":   ("R02B_counter",   "Mip-NeRF 360",    "images_2"),
+    "garden":    ("R03A_garden",    "Mip-NeRF 360",    "images_4"),
+    "stump":     ("R03B_stump",     "Mip-NeRF 360",    "images_4"),
+    "kitchen":   ("R03A_kitchen",   "Mip-NeRF 360",    "images_2"),
+    "bonsai":    ("R03B_bonsai",    "Mip-NeRF 360",    "images_2"),
+    "drjohnson": ("R04A_drjohnson", "Deep Blending",   "images"),
+    "treehill":  ("R04B_treehill",  "Mip-NeRF 360",    "images_4"),
+    "playroom":  ("R04B_playroom",  "Deep Blending",   "images"),
+}
+
+
+def save_csv(path, rows):
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def dataset_dir(slug):
+    matches = [p for p in INPUT.rglob(slug) if p.is_dir()]
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one mounted dataset '{slug}', found {matches}")
+    return matches[0]
+
+
+@contextmanager
+def open_export(folder, run_id, kind):
+    # Resolve the exact run layout inside a ZIP or an extracted Kaggle dataset.
+    archive_name = f"{run_id}_{kind}.zip"
+    archives = list(folder.rglob(archive_name))
+    if len(archives) > 1:
+        raise RuntimeError(f"Multiple matching archives: {archives}")
+    if archives:
+        with zipfile.ZipFile(archives[0]) as archive:
+            yield archive, archives[0]
+    else:
+        yield None, folder
+
+
+def get_member(archive, source, member, destination, link=False):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if archive is not None:
+        with archive.open(member) as src, destination.open("wb") as dst:
+            shutil.copyfileobj(src, dst, length=2**20)
+        return
+
+    tail = Path(member)
+    candidates = [
+        p for p in source.rglob(tail.name)
+        if p.is_file() and p.parts[-len(tail.parts):] == tail.parts
+    ]
+    if len(candidates) != 1:
+        raise RuntimeError(f"Expected one extracted member '{member}', found {candidates}")
+    if link:
+        destination.symlink_to(candidates[0])
+    else:
+        shutil.copy2(candidates[0], destination)
+
+
+def run_script(args, log_path):
+    with log_path.open("w", encoding="utf-8") as log:
+        status = subprocess.run(
+            [sys.executable, "-u", *args], cwd=REPO,
+            stdout=log, stderr=subprocess.STDOUT,
+        )
+    if status.returncode:
+        print(log_path.read_text(errors="replace")[-4000:])
+        raise RuntimeError(f"Script failed: {args[0]}. Log: {log_path}")
+
+
+def evaluate_scene():
+    print("Available scenes:", ", ".join(CATALOG))
+    scene = input("Enter one scene to evaluate: ").strip().lower()
+    if scene not in CATALOG:
+        raise ValueError("Unknown scene.")
+    run_id, benchmark, image_dir = CATALOG[scene]
+    output_zip = EXPORT / f"{run_id}_test_results.zip"
+
+    if output_zip.is_file():
+        with zipfile.ZipFile(output_zip) as archive:
+            if archive.testzip() is not None:
+                raise RuntimeError(f"Damaged existing export: {output_zip}")
+            if "tables/per_scene.csv" not in archive.namelist():
+                raise RuntimeError(f"Incomplete existing export: {output_zip}")
+        print(f"Verified existing test export: {output_zip}")
+        return
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("Enable the GPU accelerator.")
+    commit = subprocess.check_output(
+        ["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True
+    ).strip()
+    if commit != COMMIT:
+        raise RuntimeError(f"Unexpected repository commit: {commit}")
+
+    paths = json.loads(MANIFEST.read_text()) if MANIFEST.is_file() else {}
+    if scene not in paths:
+        raise FileNotFoundError(f"Run R0.DATA for {scene} first.")
+    data = Path(paths[scene])
+    if not (data / image_dir).is_dir() or not (data / "sparse/0").is_dir():
+        raise FileNotFoundError(f"Missing original images or COLMAP data: {data}")
+
+    slug = run_id.lower().replace("_", "-")
+    results_input = dataset_dir(f"{slug}-results")
+    models_input = dataset_dir(f"{slug}-models")
+
+    # Preserve the working directory on error so the logs remain available.
+    stage = Path(tempfile.mkdtemp(prefix=f"test_{run_id}_", dir=WORK))
+    model = stage / "model"
+    report = stage / "report"
+    report.mkdir()
+    print(f"Run: {run_id} | GPU: {torch.cuda.get_device_name(0)}")
+    print(f"Working directory: {stage}", flush=True)
+
+    with open_export(results_input, run_id, "results") as (archive, src):
+        for name in ("training_complete.json", "model_archive.sha256"):
+            get_member(archive, src, f"{run_id}/results/{name}", report / name)
+
+    info = json.loads((report / "training_complete.json").read_text())
+    if (info["run_id"], info["scene"], info["commit"]) != (run_id, scene, COMMIT):
+        raise ValueError("Training metadata mismatch.")
+
+    with open_export(models_input, run_id, "models") as (archive, src):
+        if archive is not None:
+            with src.open("rb") as handle:
+                actual_hash = hashlib.file_digest(handle, "sha256").hexdigest()
+            expected_hash = (report / "model_archive.sha256").read_text().split()[0]
+            if actual_hash != expected_hash:
+                raise ValueError("Model archive SHA-256 mismatch.")
+
+        get_member(archive, src, f"{run_id}/model/cfg_args", model / "cfg_args")
+        for step in STEPS:
+            member = f"point_cloud/iteration_{step}/point_cloud.ply"
+            target = model / member
+            get_member(archive, src, f"{run_id}/model/{member}", target, link=True)
+            if target.stat().st_size != info["model_bytes"][str(step)]:
+                raise ValueError(f"PLY size mismatch at iteration {step}.")
+
+    # Use the registered camera count for the official LLFF holdout.
+    sys.path.insert(0, str(REPO))
+    from scene.colmap_loader import read_extrinsics_binary, read_extrinsics_text
+
+    sparse = data / "sparse/0"
+    if (sparse / "images.bin").is_file():
+        cameras = read_extrinsics_binary(str(sparse / "images.bin"))
+    else:
+        cameras = read_extrinsics_text(str(sparse / "images.txt"))
+    expected_views = (len(cameras) + 7) // 8
+    if expected_views == 0:
+        raise ValueError("No registered test cameras.")
+    expected_names = {f"{i:05d}.png" for i in range(expected_views)}
+
+    for step in STEPS:
+        print(f"Rendering {scene} | {step} | {expected_views} test views", flush=True)
+        run_script([
+            "render.py", "-s", str(data), "-i", image_dir, "-m", str(model),
+            "--iteration", str(step), "--eval", "--skip_train",
+        ], report / f"render_{step}.log")
+
+        pair_dir = model / "test" / f"ours_{step}"
+        for kind in ("renders", "gt"):
+            names = {p.name for p in (pair_dir / kind).glob("*.png")}
+            if names != expected_names:
+                raise RuntimeError(f"Incomplete test images: {pair_dir / kind}")
+        for name in expected_names:
+            with Image.open(pair_dir / "renders" / name) as a, \
+                 Image.open(pair_dir / "gt" / name) as b:
+                if a.size != b.size:
+                    raise ValueError(f"Image size mismatch: {name}")
+                a.verify()
+                b.verify()
+
+    print("Computing official PSNR, SSIM and LPIPS-VGG ...", flush=True)
+    run_script(["metrics.py", "-m", str(model)], report / "metrics.log")
+    if not (model / "per_view.json").is_file():
+        print((report / "metrics.log").read_text(errors="replace")[-4000:])
+        raise RuntimeError("Official metrics did not produce per_view.json.")
+
+    scores = json.loads((model / "results.json").read_text())
+    views = json.loads((model / "per_view.json").read_text())
+    metrics = ("PSNR", "SSIM", "LPIPS")
+    scene_rows, view_rows = [], []
+    for step in STEPS:
+        key = f"ours_{step}"
+        for metric in metrics:
+            vals = views[key][metric]
+            if set(vals) != expected_names or not all(map(math.isfinite, vals.values())):
+                raise ValueError(f"Invalid per-view scores: {key}/{metric}")
+            if not math.isclose(mean(vals.values()), scores[key][metric],
+                                rel_tol=1e-5, abs_tol=1e-6):
+                raise ValueError(f"Mean mismatch: {key}/{metric}")
+        scene_rows.append({
+            "scene": scene, "iteration": step, "views": expected_views,
+            **{m: scores[key][m] for m in metrics},
+        })
+        for name in sorted(expected_names):
+            view_rows.append({
+                "scene": scene, "iteration": step, "image": name,
+                **{m: views[key][m][name] for m in metrics},
+            })
+        print(f"{scene} | {step} | PSNR {scores[key]['PSNR']:.4f} | "
+              f"SSIM {scores[key]['SSIM']:.4f} | LPIPS {scores[key]['LPIPS']:.4f}")
+
+    save_csv(report / "per_scene.csv", scene_rows)
+    save_csv(report / "per_view.csv", view_rows)
+    temporary = output_zip.with_suffix(".zip.part")
+    with zipfile.ZipFile(temporary, "w", allowZip64=True) as out:
+        for name in ("per_scene.csv", "per_view.csv"):
+            out.write(report / name, f"tables/{name}")
+        for path in report.iterdir():
+            if path.suffix != ".csv":
+                out.write(path, f"metadata/{path.name}")
+        for name in ("results.json", "per_view.json"):
+            out.write(model / name, f"official/{name}")
+        for png in sorted((model / "test").rglob("*.png")):
+            out.write(png, f"images/{png.relative_to(model / 'test').as_posix()}")
+
+    with zipfile.ZipFile(temporary) as out:
+        if out.testzip() is not None:
+            raise RuntimeError("Test ZIP verification failed.")
+    os.replace(temporary, output_zip)
+    shutil.rmtree(stage)  # Only remove this cell's verified temporary output.
+    print(f"Benchmark: {benchmark}")
+    print(f"Verified export: {output_zip}")
+    print("R2.TEST PASS")
+
+
+evaluate_scene()
