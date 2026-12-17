@@ -1,0 +1,270 @@
+#Cell R0.DATA (both) — Select account and prepare one assigned scene
+import json
+import os
+import shutil
+import time
+import zipfile
+from pathlib import Path
+
+import fsspec
+
+WORK = Path("/kaggle/working")
+INPUT = Path("/kaggle/input")
+DATA = WORK / "3dgs_data"
+OFFICIAL = WORK / "3dgs_reproduction" / "official"
+DATA.mkdir(parents=True, exist_ok=True)
+
+MIB = 2**20
+GIB = 2**30
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".jpeg"}
+
+# Each entry contains the batch, scene name, archive key, and image directory.
+SCHEDULE = {
+    "A": [
+        ("01", "truck",    "tandt_db", "images"),
+        ("02", "bicycle",  "mip1",     "images_4"),
+        ("02", "room",     "mip1",     "images_2"),
+        ("03", "garden",   "mip1",     "images_4"),
+        ("03", "kitchen",  "mip1",     "images_2"),
+        ("04", "drjohnson","tandt_db", "images"),
+    ],
+    "B": [
+        ("01", "train",    "tandt_db", "images"),
+        ("02", "flowers",  "mip2",     "images_4"),
+        ("02", "counter",  "mip1",     "images_2"),
+        ("03", "stump",    "mip1",     "images_4"),
+        ("03", "bonsai",   "mip1",     "images_2"),
+        ("04", "treehill", "mip2",     "images_4"),
+        ("04", "playroom", "tandt_db", "images"),
+    ],
+}
+
+ARCHIVES = {
+    "mip1": (
+        "360_v2.zip",
+        "https://storage.googleapis.com/gresearch/refraw360/360_v2.zip",
+    ),
+    "mip2": (
+        "360_extra_scenes.zip",
+        "https://storage.googleapis.com/gresearch/refraw360/360_extra_scenes.zip",
+    ),
+    "tandt_db": (
+        "tandt_db.zip",
+        "https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/datasets/input/tandt_db.zip",
+    ),
+}
+
+
+def scene_stats(root, image_dir):
+    images = root / image_dir
+    sparse = root / "sparse" / "0"
+
+    count = (
+        sum(p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+            for p in images.iterdir())
+        if images.is_dir() else 0
+    )
+    has_colmap = any(
+        all(
+            (sparse / f"{name}.{ext}").is_file()
+            and (sparse / f"{name}.{ext}").stat().st_size > 0
+            for name in ("cameras", "images", "points3D")
+        )
+        for ext in ("bin", "txt")
+    )
+    return count, has_colmap
+
+
+def merge_manifest(path, scene, root):
+    entries = json.loads(path.read_text()) if path.is_file() else {}
+    entries[scene] = str(root)
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+
+
+def archive_members(archive, scene, image_dir, target):
+    selected = []
+    for entry in archive.infolist():
+        parts = Path(entry.filename).parts
+        if entry.is_dir() or ".." in parts or scene not in parts:
+            continue
+
+        tail = parts[parts.index(scene) + 1:]
+        if tail[:1] == (image_dir,) or tail[:2] == ("sparse", "0"):
+            selected.append((entry, target.joinpath(*tail)))
+
+    if not selected:
+        raise RuntimeError(f"No matching archive entries for {scene}/{image_dir}.")
+
+    return sorted(selected, key=lambda item: item[0].header_offset)
+
+
+def extract_scene(stream, scene, image_dir, target):
+    with zipfile.ZipFile(stream) as archive:
+        selected = archive_members(archive, scene, image_dir, target)
+        pending = [
+            (entry, dest) for entry, dest in selected
+            if not dest.is_file() or dest.stat().st_size != entry.file_size
+        ]
+        required = sum(entry.file_size for entry, _ in pending)
+        free = shutil.disk_usage(target).free
+
+        print(
+            f"Archive entries: {len(selected)} | Pending: {len(pending)} | "
+            f"Data to write: {required / MIB:.1f} MiB",
+            flush=True,
+        )
+        if required + 64 * MIB > free:
+            raise RuntimeError(
+                f"Insufficient disk for extraction. "
+                f"Required: {required / MIB:.1f} MiB; free: {free / MIB:.1f} MiB."
+            )
+
+        for index, (entry, dest) in enumerate(pending, 1):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            temporary = dest.with_name(dest.name + ".part")
+            try:
+                with archive.open(entry) as src, temporary.open("wb") as dst:
+                    shutil.copyfileobj(src, dst, length=MIB)
+                if temporary.stat().st_size != entry.file_size:
+                    raise IOError(f"Incomplete file: {entry.filename}")
+                os.replace(temporary, dest)
+            finally:
+                temporary.unlink(missing_ok=True)
+
+            if index % 25 == 0 or index == len(pending):
+                print(f"Extracted {index}/{len(pending)} pending files", flush=True)
+
+
+def prepare_scene():
+    account = input("Select account [A/B]: ").strip().upper()
+    if account not in SCHEDULE:
+        raise ValueError("Enter A or B.")
+
+    assignments = SCHEDULE[account]
+    print(f"\nScenes assigned to account {account}:")
+    for index, (batch, name, _, image_dir) in enumerate(assignments, 1):
+        run_id = f"R{batch}{account}_{name}"
+        done = OFFICIAL / run_id / "results" / "training_complete.json"
+        status = " | trained in this session" if done.is_file() else ""
+        print(f"  {index}. Batch {batch} | {name:<10} | {image_dir}{status}")
+
+    choice = input("\nEnter scene name or number: ").strip().lower()
+    options = {str(i): row for i, row in enumerate(assignments, 1)}
+    options.update({row[1]: row for row in assignments})
+    if choice not in options:
+        raise ValueError(f"Select a scene listed for account {account}.")
+
+    batch, scene, archive_key, image_dir = options[choice]
+    run_id = f"R{batch}{account}_{scene}"
+    if archive_key.startswith("mip"):
+        family = "mipnerf360"
+    elif scene in ("truck", "train"):
+        family = "tandt"
+    else:
+        family = "db"
+
+    target = DATA / family / scene
+    target.mkdir(parents=True, exist_ok=True)
+    marker = target / ".rdata_ready.json"
+
+    print(f"\nSelected: {run_id} | {scene}/{image_dir}")
+    print(f"Free disk before preparation: {shutil.disk_usage(target).free / GIB:.2f} GiB")
+
+    count, has_colmap = scene_stats(target, image_dir)
+    cached = json.loads(marker.read_text()) if marker.is_file() else {}
+    ready = count > 0 and has_colmap and cached.get("image_count") == count
+
+    # Recognize successful scene preparation by the earlier notebook cells.
+    if not ready and count > 0 and has_colmap:
+        for old_manifest in (
+            DATA / "r01_scene_paths.json",
+            DATA / "r02a_scene_paths.json",
+        ):
+            if old_manifest.is_file():
+                old = json.loads(old_manifest.read_text())
+                if old.get(scene) == str(target):
+                    ready = True
+                    break
+        if (target / ".prepared").is_file() or (target / ".r02a_ready").is_file():
+            ready = True
+
+    if ready:
+        print("Using the previously prepared scene.")
+    else:
+        mounted = None
+        if INPUT.is_dir():
+            for candidate in INPUT.rglob(scene):
+                if candidate.is_dir():
+                    n, has_model = scene_stats(candidate, image_dir)
+                    if n > 0 and has_model:
+                        mounted = candidate
+                        break
+
+        if mounted is not None:
+            print(f"Using mounted dataset: {mounted}", flush=True)
+            # Keep large images on the read-only input mount when possible.
+            image_target = target / image_dir
+            if not image_target.exists():
+                image_target.symlink_to(mounted / image_dir, target_is_directory=True)
+            elif image_target.resolve() != (mounted / image_dir).resolve():
+                shutil.copytree(mounted / image_dir, image_target, dirs_exist_ok=True)
+            shutil.copytree(
+                mounted / "sparse" / "0", target / "sparse" / "0",
+                dirs_exist_ok=True,
+            )
+        else:
+            archive_name, url = ARCHIVES[archive_key]
+            local_zip = DATA / archive_name
+            if not local_zip.is_file() and INPUT.is_dir():
+                local_zip = next(INPUT.rglob(archive_name), None)
+
+            if local_zip is not None and local_zip.is_file():
+                print(f"Reading local archive: {local_zip}", flush=True)
+                extract_scene(local_zip, scene, image_dir, target)
+            else:
+                print(f"Reading remote archive by byte range: {archive_name}", flush=True)
+                for attempt in range(1, 4):
+                    try:
+                        with fsspec.open(
+                            url, mode="rb", block_size=2 * MIB,
+                            cache_type="readahead",
+                        ) as remote:
+                            extract_scene(remote, scene, image_dir, target)
+                        break
+                    except OSError as exc:
+                        if attempt == 3 or getattr(exc, "errno", None) == 28:
+                            raise
+                        print(f"Transfer interrupted: {exc}. Retrying...", flush=True)
+                        time.sleep(3)
+
+    count, has_colmap = scene_stats(target, image_dir)
+    if count == 0 or not has_colmap:
+        raise RuntimeError(f"Incomplete scene input: {target}")
+
+    marker.write_text(
+        json.dumps({"scene": scene, "image_dir": image_dir, "image_count": count}),
+        encoding="utf-8",
+    )
+
+    # Shared manifest for subsequent batch training and evaluation cells.
+    merge_manifest(DATA / "reproduction_scene_paths.json", scene, target)
+
+    # Preserve compatibility with the earlier training cells.
+    if scene in ("bicycle", "room"):
+        merge_manifest(DATA / "r02a_scene_paths.json", scene, target)
+    if scene in ("truck", "train"):
+        merge_manifest(DATA / "r01_scene_paths.json", scene, target)
+    if scene == "flowers":
+        (target / ".prepared").write_text("ready\n", encoding="utf-8")
+
+    print(f"\nRun ID: {run_id}")
+    print(f"Scene: {scene} | {image_dir}: {count} images")
+    print(f"Source: {target}")
+    print(f"Manifest: {DATA / 'reproduction_scene_paths.json'}")
+    print(f"Free disk after preparation: {shutil.disk_usage(target).free / GIB:.2f} GiB")
+    print("R0.DATA PASS")
+
+
+prepare_scene()

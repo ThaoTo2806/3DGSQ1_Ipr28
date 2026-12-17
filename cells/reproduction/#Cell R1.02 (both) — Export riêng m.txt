@@ -1,0 +1,187 @@
+#Cell R1.02 (both) — Export riêng model và kết quả
+import csv
+import hashlib
+import json
+import os
+import shutil
+import zipfile
+from pathlib import Path
+
+official_root = Path("/kaggle/working/3dgs_reproduction/official")
+export_root = Path("/kaggle/working/3dgs_exports")
+export_root.mkdir(parents=True, exist_ok=True)
+
+# Select a completed training run by scene, run ID, or batch assignment.
+schedule = {
+    "01A": ("truck",),
+    "01B": ("train",),
+    "02A": ("bicycle", "room"),
+    "02B": ("flowers", "counter"),
+    "03A": ("garden", "kitchen"),
+    "03B": ("stump", "bonsai"),
+    "04A": ("drjohnson",),
+    "04B": ("treehill", "playroom"),
+}
+
+planned_runs = {
+    scene: f"R{assignment}_{scene}"
+    for assignment, scenes in schedule.items()
+    for scene in scenes
+}
+
+def run_status(scene):
+    run_dir = official_root / planned_runs[scene]
+    if (run_dir / "results" / "training_complete.json").is_file():
+        return "READY"
+    if run_dir.is_dir():
+        return "INCOMPLETE"
+    return "NOT FOUND"
+
+print("Export status in this notebook:")
+for assignment, scenes in schedule.items():
+    entries = ", ".join(f"{scene} [{run_status(scene)}]" for scene in scenes)
+    print(f"  {assignment}: {entries}")
+
+choice = input(
+    "\nEnter scene, full run ID, or batch assignment "
+    "(examples: bicycle, R02A_bicycle, 2A): "
+).strip().lower()
+
+id_to_scene = {run_id.lower(): scene for scene, run_id in planned_runs.items()}
+
+if choice in planned_runs:
+    scene = choice
+elif choice in id_to_scene:
+    scene = id_to_scene[choice]
+else:
+    assignment = choice.upper().removeprefix("R").zfill(3)
+    if assignment not in schedule:
+        raise ValueError(f"Unknown selection: {choice!r}. Enter a scene listed above.")
+
+    candidates = schedule[assignment]
+    if len(candidates) == 1:
+        scene = candidates[0]
+    else:
+        print(f"Assignment {assignment}:")
+        for index, name in enumerate(candidates, start=1):
+            print(f"  {index}. {name} [{run_status(name)}]")
+
+        pick = input("Enter scene name or number: ").strip().lower()
+        numbered = {str(i): name for i, name in enumerate(candidates, start=1)}
+        scene = numbered.get(pick, pick)
+        if scene not in candidates:
+            raise ValueError(f"Invalid scene for {assignment}: {pick!r}")
+
+run_id = planned_runs[scene]
+done_path = official_root / run_id / "results" / "training_complete.json"
+
+if not done_path.is_file():
+    raise RuntimeError(
+        f"{run_id} is {run_status(scene)} in this notebook. "
+        "Export requires training_complete.json. "
+        "Wait for the training PASS or open the notebook that trained this scene."
+    )
+
+print(f"\nSelected: {run_id}")
+print(f"Model ZIP:   {run_id}_models.zip")
+print(f"Results ZIP: {run_id}_results.zip")
+
+run_dir = done_path.parents[1]
+model_dir = run_dir / "model"
+results_dir = run_dir / "results"
+info = json.loads(done_path.read_text(encoding="utf-8"))
+steps = (7000, 30000)
+
+if info["run_id"] != run_id:
+    raise ValueError("Run ID mismatch in training_complete.json")
+
+ply_files = {
+    step: model_dir / "point_cloud" / f"iteration_{step}" / "point_cloud.ply"
+    for step in steps
+}
+
+for step, path in ply_files.items():
+    expected = info["model_bytes"][str(step)]
+    if not path.is_file() or path.stat().st_size != expected or expected <= 0:
+        raise RuntimeError(f"Missing or incomplete PLY at iteration {step}")
+
+if not (model_dir / "cfg_args").is_file():
+    raise FileNotFoundError("Missing model configuration: cfg_args")
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(8 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def write_verified_zip(destination, files, compression):
+    temporary = destination.with_suffix(".zip.part")
+    try:
+        with zipfile.ZipFile(
+            temporary, "w", compression=compression, allowZip64=True
+        ) as archive:
+            for source, member in files:
+                archive.write(source, arcname=member)
+
+        with zipfile.ZipFile(temporary) as archive:
+            damaged = archive.testzip()
+            if damaged is not None:
+                raise RuntimeError(f"ZIP verification failed: {damaged}")
+
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+# Keep the original model directory layout for render.py.
+model_files = [
+    (path, f"{run_id}/model/{path.relative_to(model_dir).as_posix()}")
+    for path in ply_files.values()
+]
+for name in ("cfg_args", "cameras.json", "exposure.json"):
+    path = model_dir / name
+    if path.is_file():
+        model_files.append((path, f"{run_id}/model/{name}"))
+
+model_zip = export_root / f"{run_id}_models.zip"
+required_bytes = sum(path.stat().st_size for path, _ in model_files)
+if shutil.disk_usage(export_root).free < required_bytes + 32 * 1024**2:
+    raise RuntimeError("Insufficient free disk space for the model archive.")
+
+print(f"Exporting and verifying {model_zip.name} ...", flush=True)
+write_verified_zip(model_zip, model_files, zipfile.ZIP_STORED)
+model_sha = sha256_file(model_zip)
+
+summary_path = results_dir / "training_summary.csv"
+with summary_path.open("w", newline="", encoding="utf-8") as file:
+    writer = csv.writer(file)
+    writer.writerow([
+        "run_id", "scene", "commit", "resume_iteration",
+        "last_attempt_minutes", "iteration", "ply_bytes",
+    ])
+    for step, path in ply_files.items():
+        writer.writerow([
+            run_id, info["scene"], info["commit"], info["resume_iteration"],
+            info["attempt_elapsed_minutes"], step, path.stat().st_size,
+        ])
+
+(results_dir / "model_archive.sha256").write_text(
+    f"{model_sha}  {model_zip.name}\n", encoding="utf-8"
+)
+
+result_files = [
+    (path, f"{run_id}/results/{path.relative_to(results_dir).as_posix()}")
+    for path in sorted(results_dir.rglob("*"))
+    if path.is_file()
+]
+results_zip = export_root / f"{run_id}_results.zip"
+write_verified_zip(results_zip, result_files, zipfile.ZIP_DEFLATED)
+
+print(f"Run: {run_id}")
+for path in (model_zip, results_zip):
+    print(f"{path} | {path.stat().st_size / 2**20:.1f} MiB")
+print(f"Model SHA-256: {model_sha}")
+print("R1.02 PASS")
