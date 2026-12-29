@@ -7,6 +7,7 @@
 #   ours_seed1   same recipe, different random order
 #   control      same deletion schedule, ranking from training cameras only, no loss
 #   kerbl_ft     5,000 more iterations, nothing deleted
+# v2 (29/12): the video holds several takes; virtual cameras are placed inside each take, never across a cut.
 # The 22 held-out views were already scored once for Kerbl (C2.02). They are scored once per arm here, after the last iteration.
 import hashlib, importlib.util, json, os, re, shutil, subprocess, sys, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -126,6 +127,17 @@ poses["h"] = (poses["height"] / (poses["width"] / W)).astype(int)      # same ro
 if poses["h"].nunique() != 1:
     raise RuntimeError(f"Images have different sizes: {poses['h'].unique()}. Send this output.")
 H = int(poses["h"].iloc[0])
+# CharmLH is an edited video. A cut is a jump between neighbouring frames of more than 5 median steps, or more than 3 missing frames;
+# the flight path is never interpolated across a cut.
+quat = poses[["qw", "qx", "qy", "qz"]].to_numpy(); t = poses[["tx", "ty", "tz"]].to_numpy()
+centre = np.array([-reader.qvec2rotmat(q).T @ v for q, v in zip(quat, t)])
+gap = np.diff(poses["frame"])
+step = np.linalg.norm(np.diff(centre, axis=0), axis=1)
+cut = (step > 5 * np.median(step)) | (gap > 4)
+poses["group"] = [f"take{i}" for i in np.r_[0, np.cumsum(cut)]]
+say("takes: " + ", ".join(f"{g} frames {v['frame'].min()}-{v['frame'].max()} ({len(v)})" for g, v in poses.groupby("group", sort=False)))
+if (poses[poses["split"] == "train"].groupby("group").size() < 3).any():
+    raise RuntimeError("A take has fewer than 3 training views. Send this output.")
 poses = poses[poses["split"] != "buffer"].reset_index(drop=True)
 poses.to_csv(TMP / "poses.csv", index=False); poses.to_csv(OUT / "poses.csv", index=False)
 gt_file, gt_done = TMP / "gt_uint8.npy", TMP / "gt.done"
@@ -336,7 +348,7 @@ def evaluate(step, held_out):
     say(f"step {step}: " + ", ".join(f"{r} {v:.3f} dB" for r, v in m.items()))
     return m.get("held_out")
 
-say(f"{len(TC)} training cameras, {len(VC)} virtual cameras on the flight path")
+say(f"{len(TC)} training cameras, {len(VC)} virtual cameras on the flight paths")
 if arm == "ours":
     start = evaluate(-1, True)                             # frozen Kerbl 30K, same metric code
     if cfg["kerbl_psnr"] and abs(start - cfg["kerbl_psnr"]) > 0.05:

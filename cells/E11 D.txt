@@ -1,0 +1,56 @@
+[  1.5 min] 594 train/val images ready
+[  2.1 min] split D: unseen ['55m'], 420 training images, 820,569 of 1,398,805 initial points
+[  3.8 min] Mip-Splatting: commit dda02ab, rasterizer built
+[  3.8 min] Pixel-GS: commit 05c9d55, rasterizer built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 190MB/s] 
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 20.5MB/s]
+[  9.0 min] gpu1 Pixel-GS: smoke test passed (4.5 min); training on 420 images starts
+[  9.0 min] gpu0 Mip-Splatting: smoke test passed (4.6 min); training on 420 images starts
+[ 18.7 min] gpu0 mip: iter 2500/30000, loss 0.0948171, about 106 min left
+[ 18.8 min] gpu1 pix: iter 2500/30000, loss 0.0869875, about 107 min left
+[ 29.1 min] gpu0 mip: iter 5000/30000, loss 0.0772557, about 100 min left
+[ 29.6 min] gpu1 pix: iter 5000/30000, loss 0.0726835, about 103 min left
+[ 41.7 min] gpu0 mip: iter 7500/30000, loss 0.0632762, about 98 min left
+[ 43.6 min] gpu1 pix: iter 7500/30000, loss 0.0593686, about 104 min left
+[ 55.8 min] gpu0 mip: iter 10000/30000, loss 0.0753225, about 94 min left
+[ 59.8 min] gpu1 pix: iter 10000/30000, loss 0.0545969, about 102 min left
+[ 70.6 min] gpu0 mip: iter 12500/30000, loss 0.0576597, about 86 min left
+[ 77.1 min] gpu1 pix: iter 12500/30000, loss 0.0601235, about 95 min left
+[ 85.6 min] gpu0 mip: iter 15000/30000, loss 0.0468101, about 77 min left
+[ 94.8 min] gpu1 pix: iter 15000/30000, loss 0.0418237, about 86 min left
+[100.2 min] gpu0 mip: iter 17500/30000, loss 0.0400297, about 65 min left
+[112.2 min] gpu1 pix: iter 17500/30000, loss 0.0452992, about 74 min left
+[114.5 min] gpu0 mip: iter 20000/30000, loss 0.0319770, about 53 min left
+[128.8 min] gpu0 mip: iter 22500/30000, loss 0.0400029, about 40 min left
+[129.5 min] gpu1 pix: iter 20010/30000, loss 0.0431060, about 60 min left
+[142.8 min] gpu0 mip: iter 25000/30000, loss 0.0316484, about 27 min left
+[146.4 min] gpu1 pix: iter 22510/30000, loss 0.0380150, about 46 min left
+[157.0 min] gpu0 mip: iter 27500/30000, loss 0.0436093, about 13 min left
+[163.2 min] gpu1 pix: iter 25000/30000, loss 0.0326347, about 31 min left
+[171.0 min] gpu0 mip: iter 30000/30000, loss 0.0342061, about 0 min left
+[171.9 min] gpu0 Mip-Splatting: training done, scoring
+[175.1 min] gpu0 Mip-Splatting: DONE
+[179.9 min] gpu1 pix: iter 27500/30000, loss 0.0353623, about 16 min left
+[196.5 min] gpu1 pix: iter 30000/30000, loss 0.0416386, about 0 min left
+[197.6 min] gpu1 Pixel-GS: training done, scoring
+[201.0 min] gpu1 Pixel-GS: DONE
+
+Split D, unseen altitudes ['55m']
+        model  unseen_PSNR  SSIM  LPIPS  seen_val_PSNR  train_PSNR  below_18dB  views  gaussians  train_min  peak_GB
+   Kerbl 3DGS       20.658 0.722  0.311         21.997         NaN         NaN    NaN        NaN        NaN      NaN
+      control       20.215 0.720  0.310         22.787         NaN         NaN    NaN        NaN        NaN      NaN
+         ours       20.668 0.724  0.303         24.764         NaN         NaN    NaN        NaN        NaN      NaN
+ ours_between       19.834 0.721  0.304         24.386         NaN         NaN    NaN        NaN        NaN      NaN
+Mip-Splatting       20.987 0.725  0.310         22.115      30.672         1.0  113.0  4272680.0    162.832    7.381
+     Pixel-GS       20.694 0.721  0.301         21.544      30.860         0.0  113.0  5850152.0    188.511    9.580
+
+PSNR by altitude
+        model   55m  110m  160m  200m  257m  350m  450m
+Mip-Splatting 20.99 23.44 24.47 13.07 22.12 26.00 22.74
+     Pixel-GS 20.69 22.74 24.03 13.98 19.33 25.97 22.64
+
+ZIP: /kaggle/working/4px_zeit_E11_03_splitD_results.zip | 5.5 MiB | SHA256 bc0b1096a81b92856d70252c2617b9e7d8cd1f3c510f5da99d16c71bad2894ff
+MODELS: /kaggle/working/4px_zeit_E11_03_splitD_models
+[201.0 min] E11.03 SPLIT D CELL DONE
