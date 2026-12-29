@@ -1,0 +1,187 @@
+Mip-Splatting: /kaggle/input/datasets/nguynhongbchtrm/4px-zeit-e11-03-splitd-models/4px_zeit_E11_03_splitD_models/mip/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+Pixel-GS: /kaggle/input/datasets/nguynhongbchtrm/4px-zeit-e11-03-splitd-models/4px_zeit_E11_03_splitD_models/pix/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+[  1.8 min] 594 train/val images ready; split D: unseen ['55m'], 420 training images
+[  3.6 min] Pixel-GS: commit 05c9d55, rasterizer built
+[  3.6 min] Mip-Splatting: commit dda02ab, rasterizer built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 192MB/s] 
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 17.1MB/s]
+[  3.8 min] 2 GPU(s); jobs: [('mip', 'ours'), ('pix', 'ours'), ('mip', 'control'), ('pix', 'control'), ('mip', 'ours_between'), ('pix', 'ours_between')]
+[  3.8 min] gpu0 mip: ours started
+[  3.8 min] gpu1 pix: ours started
+  gpu0 mip_ours              0.2 min | 420 training cameras, 1222 virtual cameras (1222 on flight paths)
+  gpu1 pix_ours              0.2 min | 420 training cameras, 1222 virtual cameras (1222 on flight paths)
+  gpu1 pix_ours              2.9 min | step -1: unseen 20.694 dB, seen val 21.544 dB, train 30.860 dB
+  gpu0 mip_ours              3.0 min | step -1: unseen 20.987 dB, seen val 22.115 dB, train 30.672 dB
+  gpu0 mip_ours              3.3 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 819, 'above_0.01_sr': 213, 'above_0.1_sr': 26, 'above_1_sr': 1}; none removed yet
+  gpu1 pix_ours              3.4 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 811, 'above_0.01_sr': 288, 'above_0.1_sr': 37, 'above_1_sr': 1}; none removed yet
+  gpu0 mip_ours              3.6 min | 4,271,680 Gaussians, 1000 removed
+  gpu0 mip_ours              3.8 min | step 0: unseen 20.476 dB (val part), seen val 24.286 dB, train 29.525 dB
+  gpu1 pix_ours              3.8 min | 5,849,152 Gaussians, 1000 removed
+  gpu1 pix_ours              4.0 min | step 0: unseen 20.116 dB (val part), seen val 23.936 dB, train 29.834 dB
+  gpu0 mip_ours              9.6 min | iter 1000/5000, loss 0.0346, 23 min left
+  gpu0 mip_ours             10.1 min | step 1000: unseen 21.273 dB (val part), seen val 24.373 dB, train 30.716 dB
+  gpu1 pix_ours             10.8 min | iter 1000/5000, loss 0.0318, 27 min left
+  gpu1 pix_ours             11.4 min | step 1000: unseen 20.445 dB (val part), seen val 24.290 dB, train 30.948 dB
+  gpu0 mip_ours             13.2 min | iter 1500/5000, loss 0.0331, 22 min left
+  gpu1 pix_ours             15.0 min | iter 1500/5000, loss 0.0311, 26 min left
+  gpu0 mip_ours             16.2 min | iter 2000/5000, loss 0.0373, 19 min left
+  gpu0 mip_ours             16.7 min | step 2000: unseen 21.418 dB (val part), seen val 24.489 dB, train 30.856 dB
+  gpu1 pix_ours             18.4 min | iter 2000/5000, loss 0.0358, 22 min left
+  gpu1 pix_ours             19.1 min | step 2000: unseen 20.906 dB (val part), seen val 24.488 dB, train 31.129 dB
+  gpu0 mip_ours             19.6 min | iter 2500/5000, loss 0.0386, 16 min left
+  gpu0 mip_ours             22.5 min | iter 3000/5000, loss 0.0250, 12 min left
+  gpu1 pix_ours             22.5 min | iter 2500/5000, loss 0.0364, 19 min left
+  gpu0 mip_ours             23.0 min | step 3000: unseen 21.197 dB (val part), seen val 24.709 dB, train 30.784 dB
+  gpu1 pix_ours             25.9 min | iter 3000/5000, loss 0.0251, 15 min left
+  gpu0 mip_ours             26.1 min | iter 3500/5000, loss 0.0352, 10 min left
+  gpu1 pix_ours             26.5 min | step 3000: unseen 19.759 dB (val part), seen val 24.539 dB, train 31.015 dB
+  gpu0 mip_ours             29.1 min | iter 4000/5000, loss 0.0384, 6 min left
+  gpu0 mip_ours             29.6 min | step 4000: unseen 21.381 dB (val part), seen val 24.738 dB, train 30.888 dB
+  gpu1 pix_ours             30.1 min | iter 3500/5000, loss 0.0325, 11 min left
+  gpu0 mip_ours             32.6 min | iter 4500/5000, loss 0.0345, 3 min left
+  gpu1 pix_ours             33.5 min | iter 4000/5000, loss 0.0351, 7 min left
+  gpu1 pix_ours             34.2 min | step 4000: unseen 19.921 dB (val part), seen val 24.522 dB, train 31.032 dB
+  gpu0 mip_ours             35.5 min | iter 5000/5000, loss 0.0303, 0 min left
+  gpu1 pix_ours             37.6 min | iter 4500/5000, loss 0.0338, 4 min left
+  gpu0 mip_ours             38.2 min | step 5000: unseen 21.180 dB, seen val 24.768 dB, train 30.933 dB
+  gpu0 mip_ours             38.2 min | ARM DONE
+[ 42.2 min] gpu0 mip: control started
+  gpu0 mip_control           0.2 min | 420 training cameras, 1222 virtual cameras (1222 on flight paths)
+  gpu0 mip_control           0.3 min | 4,271,680 Gaussians, 1000 removed
+  gpu0 mip_control           0.4 min | step 0: unseen 16.542 dB (val part), seen val 23.139 dB, train 28.159 dB
+  gpu1 pix_ours             41.0 min | iter 5000/5000, loss 0.0293, 0 min left
+  gpu1 pix_ours             43.7 min | step 5000: unseen 19.381 dB, seen val 24.735 dB, train 31.171 dB
+  gpu1 pix_ours             43.8 min | ARM DONE
+[ 47.7 min] gpu1 pix: control started
+  gpu0 mip_control           5.7 min | iter 1000/5000, loss 0.0338, 21 min left
+  gpu1 pix_control           0.2 min | 420 training cameras, 1222 virtual cameras (1222 on flight paths)
+  gpu1 pix_control           0.3 min | 5,849,152 Gaussians, 1000 removed
+  gpu0 mip_control           6.0 min | step 1000: unseen 21.092 dB (val part), seen val 22.295 dB, train 30.623 dB
+  gpu1 pix_control           0.6 min | step 0: unseen 16.627 dB (val part), seen val 22.395 dB, train 29.058 dB
+  gpu0 mip_control           8.8 min | iter 1500/5000, loss 0.0331, 20 min left
+  gpu0 mip_control          11.6 min | iter 2000/5000, loss 0.0374, 17 min left
+  gpu0 mip_control          11.9 min | step 2000: unseen 21.327 dB (val part), seen val 22.284 dB, train 30.829 dB
+  gpu1 pix_control           6.8 min | iter 1000/5000, loss 0.0320, 25 min left
+  gpu1 pix_control           7.1 min | step 1000: unseen 19.082 dB (val part), seen val 21.697 dB, train 30.924 dB
+  gpu0 mip_control          14.6 min | iter 2500/5000, loss 0.0387, 14 min left
+  gpu1 pix_control          10.4 min | iter 1500/5000, loss 0.0312, 23 min left
+  gpu0 mip_control          17.3 min | iter 3000/5000, loss 0.0247, 11 min left
+  gpu0 mip_control          17.5 min | step 3000: unseen 21.520 dB (val part), seen val 22.199 dB, train 30.837 dB
+  gpu1 pix_control          13.6 min | iter 2000/5000, loss 0.0358, 20 min left
+  gpu1 pix_control          14.0 min | step 2000: unseen 19.222 dB (val part), seen val 21.711 dB, train 31.140 dB
+  gpu0 mip_control          20.3 min | iter 3500/5000, loss 0.0350, 9 min left
+  gpu1 pix_control          17.1 min | iter 2500/5000, loss 0.0364, 17 min left
+  gpu0 mip_control          23.2 min | iter 4000/5000, loss 0.0382, 6 min left
+  gpu0 mip_control          23.4 min | step 4000: unseen 21.724 dB (val part), seen val 22.284 dB, train 30.887 dB
+  gpu1 pix_control          20.3 min | iter 3000/5000, loss 0.0248, 13 min left
+  gpu1 pix_control          20.6 min | step 3000: unseen 19.480 dB (val part), seen val 21.675 dB, train 31.122 dB
+  gpu0 mip_control          26.1 min | iter 4500/5000, loss 0.0351, 3 min left
+  gpu0 mip_control          28.9 min | iter 5000/5000, loss 0.0302, 0 min left
+  gpu1 pix_control          23.9 min | iter 3500/5000, loss 0.0327, 10 min left
+  gpu0 mip_control          31.6 min | step 5000: unseen 21.072 dB, seen val 22.365 dB, train 30.947 dB
+  gpu0 mip_control          31.6 min | ARM DONE
+[ 74.0 min] gpu0 mip: ours_between started
+  gpu0 mip_ours_between      0.2 min | 420 training cameras, 2176 virtual cameras (1222 on flight paths)
+  gpu0 mip_ours_between      0.7 min | 4,271,680 Gaussians, 1000 removed
+  gpu1 pix_control          27.1 min | iter 4000/5000, loss 0.0351, 7 min left
+  gpu0 mip_ours_between      0.8 min | step 0: unseen 18.145 dB (val part), seen val 24.036 dB, train 28.600 dB
+  gpu1 pix_control          27.4 min | step 4000: unseen 19.430 dB (val part), seen val 21.763 dB, train 31.182 dB
+  gpu1 pix_control          30.6 min | iter 4500/5000, loss 0.0336, 3 min left
+  gpu0 mip_ours_between      6.7 min | iter 1000/5000, loss 0.0342, 23 min left
+  gpu0 mip_ours_between      7.3 min | step 1000: unseen 21.275 dB (val part), seen val 24.137 dB, train 30.256 dB
+  gpu1 pix_control          33.8 min | iter 5000/5000, loss 0.0293, 0 min left
+  gpu1 pix_control          36.5 min | step 5000: unseen 19.664 dB, seen val 21.725 dB, train 31.181 dB
+  gpu1 pix_control          36.6 min | ARM DONE
+[ 84.4 min] gpu1 pix: ours_between started
+  gpu0 mip_ours_between     10.4 min | iter 1500/5000, loss 0.0331, 22 min left
+  gpu1 pix_ours_between      0.2 min | 420 training cameras, 2176 virtual cameras (1222 on flight paths)
+  gpu1 pix_ours_between      0.9 min | 5,849,152 Gaussians, 1000 removed
+  gpu1 pix_ours_between      1.1 min | step 0: unseen 18.487 dB (val part), seen val 23.877 dB, train 29.568 dB
+  gpu0 mip_ours_between     13.4 min | iter 2000/5000, loss 0.0374, 19 min left
+  gpu0 mip_ours_between     14.0 min | step 2000: unseen 20.503 dB (val part), seen val 24.131 dB, train 30.499 dB
+  gpu0 mip_ours_between     17.0 min | iter 2500/5000, loss 0.0388, 16 min left
+  gpu1 pix_ours_between      7.8 min | iter 1000/5000, loss 0.0319, 27 min left
+  gpu1 pix_ours_between      8.7 min | step 1000: unseen 18.601 dB (val part), seen val 23.867 dB, train 30.943 dB
+  gpu0 mip_ours_between     19.9 min | iter 3000/5000, loss 0.0249, 13 min left
+  gpu0 mip_ours_between     20.6 min | step 3000: unseen 20.864 dB (val part), seen val 24.334 dB, train 30.669 dB
+  gpu1 pix_ours_between     12.3 min | iter 1500/5000, loss 0.0312, 26 min left
+  gpu0 mip_ours_between     23.6 min | iter 3500/5000, loss 0.0351, 10 min left
+  gpu1 pix_ours_between     15.7 min | iter 2000/5000, loss 0.0358, 22 min left
+  gpu0 mip_ours_between     26.6 min | iter 4000/5000, loss 0.0381, 6 min left
+  gpu1 pix_ours_between     16.6 min | step 2000: unseen 19.151 dB (val part), seen val 23.902 dB, train 31.063 dB
+  gpu0 mip_ours_between     27.3 min | step 4000: unseen 21.095 dB (val part), seen val 24.474 dB, train 30.804 dB
+  gpu0 mip_ours_between     30.3 min | iter 4500/5000, loss 0.0350, 3 min left
+  gpu1 pix_ours_between     20.1 min | iter 2500/5000, loss 0.0364, 19 min left
+  gpu0 mip_ours_between     33.2 min | iter 5000/5000, loss 0.0305, 0 min left
+  gpu1 pix_ours_between     23.4 min | iter 3000/5000, loss 0.0247, 15 min left
+  gpu1 pix_ours_between     24.3 min | step 3000: unseen 19.093 dB (val part), seen val 24.342 dB, train 31.109 dB
+  gpu0 mip_ours_between     35.9 min | step 5000: unseen 20.766 dB, seen val 24.681 dB, train 30.934 dB
+  gpu0 mip_ours_between     36.0 min | ARM DONE
+  gpu1 pix_ours_between     27.8 min | iter 3500/5000, loss 0.0325, 11 min left
+  gpu1 pix_ours_between     31.3 min | iter 4000/5000, loss 0.0351, 8 min left
+  gpu1 pix_ours_between     32.2 min | step 4000: unseen 19.309 dB (val part), seen val 24.486 dB, train 31.074 dB
+  gpu1 pix_ours_between     35.7 min | iter 4500/5000, loss 0.0339, 4 min left
+  gpu1 pix_ours_between     39.0 min | iter 5000/5000, loss 0.0294, 0 min left
+  gpu1 pix_ours_between     41.8 min | step 5000: unseen 18.938 dB, seen val 24.692 dB, train 31.147 dB
+  gpu1 pix_ours_between     41.8 min | ARM DONE
+
+Split D, unseen altitudes ['55m']
+model          arm  unseen_PSNR  u_SSIM  u_LPIPS  u_below_18dB  seen_val_PSNR  s_SSIM  s_LPIPS  s_below_18dB  train_PSNR
+  mip         base       20.987   0.725    0.310             1         22.115   0.689    0.277            11      30.672
+  mip         ours       21.180   0.727    0.306             2         24.768   0.754    0.216             0      30.933
+  mip      control       21.072   0.727    0.307             2         22.365   0.707    0.255            11      30.947
+  mip ours_between       20.766   0.728    0.302             4         24.681   0.754    0.216             0      30.934
+  pix         base       20.694   0.721    0.301             0         21.544   0.683    0.281            13      30.860
+  pix         ours       19.381   0.716    0.294             4         24.735   0.753    0.207             0      31.171
+  pix      control       19.664   0.717    0.297             1         21.725   0.683    0.277            11      31.181
+  pix ours_between       18.938   0.713    0.294            17         24.692   0.753    0.207             0      31.147
+
+PSNR by altitude
+model          arm   55m  110m  160m  200m  257m  350m  450m
+  mip         base 20.99 23.44 24.47 13.07 22.12 26.00 22.74
+  mip         ours 21.18 23.20 24.62 25.38 26.11 26.03 22.69
+  mip      control 21.07 23.25 24.45 14.50 22.49 26.03 22.69
+  mip ours_between 20.77 23.21 24.60 25.06 25.93 26.03 22.69
+  pix         base 20.69 22.74 24.03 13.98 19.33 25.97 22.64
+  pix         ours 19.38 23.07 24.91 25.20 25.93 26.03 22.60
+  pix      control 19.66 23.14 24.31 13.67 19.78 26.04 22.60
+  pix ours_between 18.94 22.98 24.91 25.24 25.76 26.04 22.60
+
+model    views            contrast   PSNR  block_lo  block_hi   SSIM  LPIPS  worse_0.1   n  blocks
+  mip seen_val         ours - base  2.652    -0.070     6.623  0.065 -0.061         11  61       8
+  mip seen_val      ours - control  2.402     0.007     5.851  0.048 -0.040          3  61       8
+  mip seen_val      control - base  0.250    -0.102     0.748  0.018 -0.022         19  61       8
+  mip seen_val ours_between - base  2.566    -0.080     6.398  0.065 -0.061         12  61       8
+  mip seen_val ours_between - ours -0.086    -0.189     0.004 -0.001  0.000         13  61       8
+  mip   unseen         ours - base  0.193    -0.101     0.485  0.002 -0.004         40 113      12
+  mip   unseen      ours - control  0.108    -0.027     0.268 -0.000 -0.001         27 113      12
+  mip   unseen      control - base  0.085    -0.179     0.380  0.002 -0.003         46 113      12
+  mip   unseen ours_between - base -0.221    -0.592     0.184  0.003 -0.008         61 113      12
+  mip   unseen ours_between - ours -0.414    -0.620    -0.195  0.001 -0.004         91 113      12
+  pix seen_val         ours - base  3.191     0.262     6.487  0.070 -0.073          4  61       8
+  pix seen_val      ours - control  3.010     0.081     6.496  0.070 -0.070          7  61       8
+  pix seen_val      control - base  0.181    -0.042     0.362 -0.000 -0.003         11  61       8
+  pix seen_val ours_between - base  3.148     0.222     6.588  0.070 -0.073          6  61       8
+  pix seen_val ours_between - ours -0.043    -0.097     0.007 -0.000  0.000         16  61       8
+  pix   unseen         ours - base -1.313    -1.850    -0.795 -0.005 -0.007        100 113      12
+  pix   unseen      ours - control -0.284    -0.655     0.112 -0.000 -0.003         76 113      12
+  pix   unseen      control - base -1.029    -1.603    -0.507 -0.005 -0.004         97 113      12
+  pix   unseen ours_between - base -1.755    -2.394    -1.106 -0.008 -0.007        100 113      12
+  pix   unseen ours_between - ours -0.442    -0.669    -0.230 -0.003 -0.000         85 113      12
+
+split          arm  gaussians  removed  virtual_cameras  train_minutes  peak_GB
+  mip         ours    4271560     1120             1222           31.7      6.4
+  mip      control    4271560     1120             1222           28.4      6.4
+  mip ours_between    4271560     1120             2176           32.3      6.4
+  pix         ours    5849032     1120             1222           37.0      8.6
+  pix      control    5849032     1120             1222           33.2      8.5
+  pix ours_between    5849032     1120             2176           37.9      8.6
+
+Excess solid angle in the base models: {'mip': {'above_0.001_sr': 819, 'above_0.01_sr': 213, 'above_0.1_sr': 26, 'above_1_sr': 1}, 'pix': {'above_0.001_sr': 811, 'above_0.01_sr': 288, 'above_0.1_sr': 37, 'above_1_sr': 1}}
+CHECKS: {'mip': {'seen: ours - control > 0': True, 'unseen: ours - base >= -0.1 dB': True}, 'pix': {'seen: ours - control > 0': True, 'unseen: ours - base >= -0.1 dB': False}}
+ZIP: /kaggle/working/4px_zeit_E11_05_splitD_results.zip | 7.1 MiB | SHA256 e2b2a4814fff1f0d272da6d6e257ad29d0ca781797a108acd296fecd56edce2c
+MODELS: /kaggle/working/4px_zeit_E11_05_splitD_models
+[126.3 min] E11.05 SPLIT D CELL DONE
+add Codeadd Markdown

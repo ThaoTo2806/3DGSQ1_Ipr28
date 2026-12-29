@@ -1,0 +1,56 @@
+[  1.5 min] 594 train/val images ready
+[  2.0 min] split A: unseen ['160m', '257m'], 358 training images, 614,922 of 1,398,805 initial points
+[  3.9 min] Pixel-GS: commit 05c9d55, rasterizer built
+[  3.9 min] Mip-Splatting: commit dda02ab, rasterizer built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 188MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 18.7MB/s]
+[  9.1 min] gpu0 Mip-Splatting: smoke test passed (4.5 min); training on 358 images starts
+[  9.1 min] gpu1 Pixel-GS: smoke test passed (4.5 min); training on 358 images starts
+[ 18.6 min] gpu0 mip: iter 2500/30000, loss 0.0895145, about 105 min left
+[ 18.9 min] gpu1 pix: iter 2500/30000, loss 0.0995761, about 107 min left
+[ 27.4 min] gpu0 mip: iter 5000/30000, loss 0.0664986, about 91 min left
+[ 28.8 min] gpu1 pix: iter 5010/30000, loss 0.0900672, about 98 min left
+[ 37.5 min] gpu0 mip: iter 7500/30000, loss 0.0703678, about 85 min left
+[ 41.5 min] gpu1 pix: iter 7510/30000, loss 0.0638553, about 97 min left
+[ 48.7 min] gpu0 mip: iter 10010/30000, loss 0.0571629, about 79 min left
+[ 56.5 min] gpu1 pix: iter 10000/30000, loss 0.0568415, about 95 min left
+[ 60.5 min] gpu0 mip: iter 12500/30000, loss 0.0437140, about 72 min left
+[ 72.6 min] gpu0 mip: iter 15000/30000, loss 0.0482135, about 63 min left
+[ 72.8 min] gpu1 pix: iter 12500/30000, loss 0.0488381, about 89 min left
+[ 84.6 min] gpu0 mip: iter 17500/30000, loss 0.0373738, about 54 min left
+[ 89.4 min] gpu1 pix: iter 15000/30000, loss 0.0357106, about 80 min left
+[ 96.5 min] gpu0 mip: iter 20000/30000, loss 0.0462008, about 44 min left
+[106.0 min] gpu1 pix: iter 17500/30000, loss 0.0336743, about 69 min left
+[108.2 min] gpu0 mip: iter 22500/30000, loss 0.0375751, about 33 min left
+[120.0 min] gpu0 mip: iter 25000/30000, loss 0.0317464, about 22 min left
+[122.3 min] gpu1 pix: iter 20010/30000, loss 0.0396246, about 57 min left
+[131.7 min] gpu0 mip: iter 27500/30000, loss 0.0332091, about 11 min left
+[138.4 min] gpu1 pix: iter 22500/30000, loss 0.0435458, about 43 min left
+[143.4 min] gpu0 mip: iter 30000/30000, loss 0.0298802, about 0 min left
+[143.9 min] gpu0 Mip-Splatting: training done, scoring
+[148.1 min] gpu0 Mip-Splatting: DONE
+[154.4 min] gpu1 pix: iter 25000/30000, loss 0.0387910, about 29 min left
+[170.3 min] gpu1 pix: iter 27500/30000, loss 0.0337885, about 15 min left
+[186.1 min] gpu1 pix: iter 30000/30000, loss 0.0345956, about 0 min left
+[187.0 min] gpu1 Pixel-GS: training done, scoring
+[191.5 min] gpu1 Pixel-GS: DONE
+
+Split A, unseen altitudes ['160m', '257m']
+        model  unseen_PSNR  SSIM  LPIPS  seen_val_PSNR  train_PSNR  below_18dB  views  gaussians  train_min  peak_GB
+   Kerbl 3DGS       15.728 0.508  0.470         21.867         NaN         NaN    NaN        NaN        NaN      NaN
+      control       19.368 0.630  0.335         22.133         NaN         NaN    NaN        NaN        NaN      NaN
+         ours       18.224 0.598  0.363         24.140         NaN         NaN    NaN        NaN        NaN      NaN
+ ours_between       21.403 0.680  0.288         24.052         NaN         NaN    NaN        NaN        NaN      NaN
+Mip-Splatting       13.713 0.434  0.567         21.957      31.007       163.0  184.0  2610919.0    134.734    4.759
+     Pixel-GS       13.848 0.441  0.547         21.305      31.355       160.0  184.0  4869164.0    177.830    8.397
+
+PSNR by altitude
+        model   55m  110m  160m  200m  257m  350m  450m
+Mip-Splatting 25.55 25.03 14.56 12.68 12.66 21.75 22.34
+     Pixel-GS 25.53 24.58 15.51 11.76 11.78 19.84 22.59
+
+ZIP: /kaggle/working/4px_zeit_E11_03_splitA_results.zip | 3.5 MiB | SHA256 b6a41497e7802610c6dc9b8fd4937ab3c588b5ba7fe58b1ce4cd04c3b9cfa91d
+MODELS: /kaggle/working/4px_zeit_E11_03_splitA_models
+[191.5 min] E11.03 SPLIT A CELL DONE
