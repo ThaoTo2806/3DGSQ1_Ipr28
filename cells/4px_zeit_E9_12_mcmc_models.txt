@@ -1,0 +1,188 @@
+mcmc_s0: /kaggle/input/datasets/honglcl/4px-zeit-e11-07-mcmc-models/4px_zeit_E11_07_mcmc_models/mcmc_s0/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+mcmc_s1: /kaggle/input/datasets/honglcl/4px-zeit-e11-07-mcmc-models/4px_zeit_E11_07_mcmc_models/mcmc_s1/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+[  1.2 min] 594 train/val images ready
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 251MB/s] 
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 17.4MB/s]
+[  1.4 min] 2 GPU(s); jobs: [('mcmc_s0', 'ours'), ('mcmc_s1', 'ours'), ('mcmc_s0', 'control'), ('mcmc_s1', 'control')]
+[  1.4 min] gpu0 mcmc_s0: ours started
+[  1.4 min] gpu1 mcmc_s1: ours started
+  gpu0 mcmc_s0_ours          0.1 min | 519 training cameras, 1499 virtual cameras (1499 on flight paths)
+  gpu1 mcmc_s1_ours          0.1 min | 519 training cameras, 1499 virtual cameras (1499 on flight paths)
+  gpu0 mcmc_s0_ours          1.3 min | step -1: val 25.389 dB, train 29.795 dB
+  gpu1 mcmc_s1_ours          1.2 min | step -1: val 25.307 dB, train 29.806 dB
+  gpu0 mcmc_s0_ours          1.5 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 100, 'above_0.01_sr': 11, 'above_0.1_sr': 0, 'above_1_sr': 0}; none removed yet
+  gpu1 mcmc_s1_ours          1.5 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 89, 'above_0.01_sr': 6, 'above_0.1_sr': 0, 'above_1_sr': 0}; none removed yet
+  gpu0 mcmc_s0_ours          1.8 min | step 0: 5 removed by excess, limit 1000
+  gpu0 mcmc_s0_ours          1.8 min | 2,619,481 Gaussians, 5 removed
+  gpu1 mcmc_s1_ours          1.7 min | step 0: 0 removed by excess, limit 1000
+  gpu1 mcmc_s1_ours          1.7 min | 2,619,486 Gaussians, 0 removed
+  gpu0 mcmc_s0_ours          1.9 min | step 0: val 25.410 dB, train 29.782 dB
+  gpu1 mcmc_s1_ours          1.9 min | step 0: val 25.307 dB, train 29.806 dB
+  gpu1 mcmc_s1_ours          6.3 min | iter 1000/5000, loss 0.0448, 18 min left
+  gpu0 mcmc_s0_ours          6.4 min | iter 1000/5000, loss 0.0437, 18 min left
+  gpu1 mcmc_s1_ours          6.5 min | step 1000: 26 removed by corridor, limit 30
+  gpu0 mcmc_s0_ours          6.7 min | step 1000: 29 removed by corridor, limit 30
+  gpu1 mcmc_s1_ours          6.6 min | step 1000: val 25.039 dB, train 29.034 dB
+  gpu0 mcmc_s0_ours          6.8 min | step 1000: val 25.203 dB, train 29.585 dB
+  gpu1 mcmc_s1_ours          8.8 min | iter 1500/5000, loss 0.0411, 16 min left
+  gpu0 mcmc_s0_ours          9.0 min | iter 1500/5000, loss 0.0375, 17 min left
+  gpu1 mcmc_s1_ours         10.9 min | iter 2000/5000, loss 0.0462, 14 min left
+  gpu0 mcmc_s0_ours         11.2 min | iter 2000/5000, loss 0.0510, 14 min left
+  gpu1 mcmc_s1_ours         11.1 min | step 2000: 11 removed by corridor, limit 30
+  gpu1 mcmc_s1_ours         11.3 min | step 2000: val 25.216 dB, train 29.836 dB
+  gpu0 mcmc_s0_ours         11.4 min | step 2000: 11 removed by corridor, limit 30
+  gpu0 mcmc_s0_ours         11.5 min | step 2000: val 25.355 dB, train 29.828 dB
+  gpu1 mcmc_s1_ours         13.5 min | iter 2500/5000, loss 0.0492, 12 min left
+  gpu0 mcmc_s0_ours         13.8 min | iter 2500/5000, loss 0.0428, 12 min left
+  gpu1 mcmc_s1_ours         15.6 min | iter 3000/5000, loss 0.0474, 9 min left
+  gpu1 mcmc_s1_ours         15.9 min | step 3000: 5 removed by corridor, limit 30
+  gpu0 mcmc_s0_ours         16.0 min | iter 3000/5000, loss 0.0326, 9 min left
+  gpu1 mcmc_s1_ours         16.0 min | step 3000: val 25.285 dB, train 29.859 dB
+  gpu0 mcmc_s0_ours         16.2 min | step 3000: 7 removed by corridor, limit 30
+  gpu0 mcmc_s0_ours         16.4 min | step 3000: val 25.311 dB, train 29.990 dB
+  gpu1 mcmc_s1_ours         18.2 min | iter 3500/5000, loss 0.0319, 7 min left
+  gpu0 mcmc_s0_ours         18.6 min | iter 3500/5000, loss 0.0414, 7 min left
+  gpu1 mcmc_s1_ours         20.3 min | iter 4000/5000, loss 0.0446, 5 min left
+  gpu1 mcmc_s1_ours         20.5 min | step 4000: 4 removed by corridor, limit 30
+  gpu1 mcmc_s1_ours         20.6 min | step 4000: val 25.336 dB, train 30.016 dB
+  gpu0 mcmc_s0_ours         20.8 min | iter 4000/5000, loss 0.0284, 5 min left
+  gpu0 mcmc_s0_ours         21.1 min | step 4000: 6 removed by corridor, limit 30
+  gpu0 mcmc_s0_ours         21.2 min | step 4000: val 25.419 dB, train 29.934 dB
+  gpu1 mcmc_s1_ours         22.8 min | iter 4500/5000, loss 0.0412, 2 min left
+  gpu0 mcmc_s0_ours         23.4 min | iter 4500/5000, loss 0.0409, 2 min left
+  gpu1 mcmc_s1_ours         24.9 min | iter 5000/5000, loss 0.0393, 0 min left
+  gpu0 mcmc_s0_ours         25.5 min | iter 5000/5000, loss 0.0639, 0 min left
+  gpu1 mcmc_s1_ours         26.0 min | step 5000: val 25.355 dB, train 30.046 dB
+  gpu1 mcmc_s1_ours         26.0 min | ARM DONE
+[ 27.5 min] gpu1 mcmc_s1: control started
+  gpu1 mcmc_s1_control       0.1 min | 519 training cameras, 1499 virtual cameras (1499 on flight paths)
+  gpu1 mcmc_s1_control       0.2 min | step 0: 0 removed by train_views, limit 0
+  gpu1 mcmc_s1_control       0.2 min | 2,619,486 Gaussians, 0 removed
+  gpu1 mcmc_s1_control       0.3 min | step 0: val 25.307 dB, train 29.806 dB
+  gpu0 mcmc_s0_ours         26.7 min | step 5000: val 25.316 dB, train 30.091 dB
+  gpu0 mcmc_s0_ours         26.7 min | ARM DONE
+[ 28.2 min] gpu0 mcmc_s0: control started
+  gpu0 mcmc_s0_control       0.1 min | 519 training cameras, 1499 virtual cameras (1499 on flight paths)
+  gpu0 mcmc_s0_control       0.2 min | step 0: 5 removed by train_views, limit 5
+  gpu0 mcmc_s0_control       0.2 min | 2,619,481 Gaussians, 5 removed
+  gpu0 mcmc_s0_control       0.3 min | step 0: val 25.368 dB, train 29.740 dB
+  gpu1 mcmc_s1_control       4.4 min | iter 1000/5000, loss 0.0442, 17 min left
+  gpu1 mcmc_s1_control       4.5 min | step 1000: 26 removed by train_views, limit 26
+  gpu1 mcmc_s1_control       4.6 min | step 1000: val 25.099 dB, train 29.129 dB
+  gpu0 mcmc_s0_control       4.6 min | iter 1000/5000, loss 0.0429, 17 min left
+  gpu0 mcmc_s0_control       4.6 min | step 1000: 29 removed by train_views, limit 29
+  gpu0 mcmc_s0_control       4.8 min | step 1000: val 25.233 dB, train 29.632 dB
+  gpu1 mcmc_s1_control       6.6 min | iter 1500/5000, loss 0.0397, 15 min left
+  gpu0 mcmc_s0_control       6.8 min | iter 1500/5000, loss 0.0368, 15 min left
+  gpu1 mcmc_s1_control       8.6 min | iter 2000/5000, loss 0.0445, 12 min left
+  gpu1 mcmc_s1_control       8.7 min | step 2000: 11 removed by train_views, limit 11
+  gpu1 mcmc_s1_control       8.8 min | step 2000: val 25.224 dB, train 29.867 dB
+  gpu0 mcmc_s0_control       8.9 min | iter 2000/5000, loss 0.0500, 13 min left
+  gpu0 mcmc_s0_control       9.0 min | step 2000: 11 removed by train_views, limit 11
+  gpu0 mcmc_s0_control       9.1 min | step 2000: val 25.351 dB, train 29.826 dB
+  gpu1 mcmc_s1_control      10.9 min | iter 2500/5000, loss 0.0487, 11 min left
+  gpu0 mcmc_s0_control      11.2 min | iter 2500/5000, loss 0.0425, 11 min left
+  gpu1 mcmc_s1_control      12.9 min | iter 3000/5000, loss 0.0472, 8 min left
+  gpu1 mcmc_s1_control      13.0 min | step 3000: 5 removed by train_views, limit 5
+  gpu1 mcmc_s1_control      13.1 min | step 3000: val 25.311 dB, train 29.980 dB
+  gpu0 mcmc_s0_control      13.3 min | iter 3000/5000, loss 0.0322, 9 min left
+  gpu0 mcmc_s0_control      13.4 min | step 3000: 7 removed by train_views, limit 7
+  gpu0 mcmc_s0_control      13.5 min | step 3000: val 25.338 dB, train 30.027 dB
+  gpu1 mcmc_s1_control      15.1 min | iter 3500/5000, loss 0.0312, 6 min left
+  gpu0 mcmc_s0_control      15.6 min | iter 3500/5000, loss 0.0413, 7 min left
+  gpu1 mcmc_s1_control      17.1 min | iter 4000/5000, loss 0.0439, 4 min left
+  gpu1 mcmc_s1_control      17.2 min | step 4000: 4 removed by train_views, limit 4
+  gpu1 mcmc_s1_control      17.3 min | step 4000: val 25.311 dB, train 30.124 dB
+  gpu0 mcmc_s0_control      17.7 min | iter 4000/5000, loss 0.0281, 4 min left
+  gpu0 mcmc_s0_control      17.7 min | step 4000: 6 removed by train_views, limit 6
+  gpu0 mcmc_s0_control      17.9 min | step 4000: val 25.410 dB, train 29.973 dB
+  gpu1 mcmc_s1_control      19.3 min | iter 4500/5000, loss 0.0412, 2 min left
+  gpu0 mcmc_s0_control      19.9 min | iter 4500/5000, loss 0.0408, 2 min left
+  gpu1 mcmc_s1_control      21.3 min | iter 5000/5000, loss 0.0391, 0 min left
+  gpu1 mcmc_s1_control      22.4 min | step 5000: val 25.328 dB, train 30.157 dB
+  gpu1 mcmc_s1_control      22.4 min | ARM DONE
+  gpu0 mcmc_s0_control      21.9 min | iter 5000/5000, loss 0.0638, 0 min left
+  gpu0 mcmc_s0_control      23.1 min | step 5000: val 25.322 dB, train 30.101 dB
+  gpu0 mcmc_s0_control      23.1 min | ARM DONE
+
+4px_zeit validation, 75 views
+  model     arm  val_PSNR  SSIM  LPIPS  min_PSNR  below_18dB  train_PSNR
+mcmc_s0    base    25.389 0.772  0.225    22.650           0      29.795
+mcmc_s0    ours    25.316 0.770  0.220    22.555           0      30.091
+mcmc_s0 control    25.322 0.770  0.220    22.560           0      30.101
+mcmc_s1    base    25.307 0.770  0.227    22.504           0      29.806
+mcmc_s1    ours    25.355 0.772  0.219    22.579           0      30.046
+mcmc_s1 control    25.328 0.772  0.218    22.567           0      30.157
+
+PSNR by altitude
+  model     arm   55m  110m  160m  200m  257m  350m  450m
+mcmc_s0    base 25.47 25.81 24.50 25.46 26.28 25.93 22.76
+mcmc_s0    ours 25.52 25.75 24.23 25.46 26.35 25.71 22.69
+mcmc_s0 control 25.54 25.74 24.22 25.48 26.35 25.71 22.69
+mcmc_s1    base 25.50 25.20 24.57 25.69 26.45 25.69 22.62
+mcmc_s1    ours 25.19 25.57 24.79 25.69 26.30 25.81 22.70
+mcmc_s1 control 25.05 25.64 24.72 25.67 26.30 25.80 22.69
+
+variant       contrast             views   PSNR  block_lo  block_hi  SSIM  LPIPS  seed0  seed1  worse_0.1  n  blocks
+   mcmc ours - control               all  0.011    -0.011     0.034  -0.0  0.000 -0.006  0.027          0 75      10
+   mcmc ours - control without 200m/257m  0.016    -0.015     0.044  -0.0  0.000 -0.006  0.027          0 55       8
+   mcmc    ours - base               all -0.013    -0.074     0.065   0.0 -0.007 -0.073  0.047         16 75      10
+   mcmc    ours - base without 200m/257m -0.009    -0.089     0.091  -0.0 -0.005 -0.073  0.047         16 55       8
+   mcmc control - base               all -0.024    -0.104     0.074   0.0 -0.007 -0.067  0.020         18 75      10
+   mcmc control - base without 200m/257m -0.025    -0.131     0.103  -0.0 -0.006 -0.067  0.020         18 55       8
+
+  split     arm  gaussians  removed_per_step  virtual_cameras  train_minutes  peak_GB
+mcmc_s0    ours    2619428 [5, 29, 11, 7, 6]             1499           23.7      4.0
+mcmc_s0 control    2619428 [5, 29, 11, 7, 6]             1499           21.6      3.9
+mcmc_s1    ours    2619440 [0, 26, 11, 5, 4]             1499           23.0      4.0
+mcmc_s1 control    2619440 [0, 26, 11, 5, 4]             1499           20.9      3.9
+
+Excess solid angle in the base models: {'mcmc_s0': {'above_0.001_sr': 100, 'above_0.01_sr': 11, 'above_0.1_sr': 0, 'above_1_sr': 0}, 'mcmc_s1': {'above_0.001_sr': 89, 'above_0.01_sr': 6, 'above_0.1_sr': 0, 'above_1_sr': 0}}
+RULE: {'mcmc': {'1 recipe improves 3DGS-MCMC': False, '2 ours above 3DGS-MCMC': False}}
+ZIP: /kaggle/working/4px_zeit_E9_12_mcmc_results.zip | 6.1 MiB | SHA256 74f7eb70ab42813263bcb8985555048a6b79b2987018452805e41d331b29a741
+MODELS: /kaggle/working/4px_zeit_E9_12_mcmc_models
+[ 51.5 min] E9.12 CELL DONE
+mcmc_s0: /kaggle/input/datasets/honglcl/4px-zeit-e11-07-mcmc-models/4px_zeit_E11_07_mcmc_models/mcmc_s0/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+mcmc_s1: /kaggle/input/datasets/honglcl/4px-zeit-e11-07-mcmc-models/4px_zeit_E11_07_mcmc_models/mcmc_s1/point_cloud/iteration_30000/point_cloud.ply, SHA256 verified
+[  0.1 min] 594 train/val images ready
+[  0.2 min] 2 GPU(s); jobs: []
+
+4px_zeit validation, 75 views
+  model     arm  val_PSNR  SSIM  LPIPS  min_PSNR  below_18dB  train_PSNR
+mcmc_s0    base    25.389 0.772  0.225    22.650           0      29.795
+mcmc_s0    ours    25.316 0.770  0.220    22.555           0      30.091
+mcmc_s0 control    25.322 0.770  0.220    22.560           0      30.101
+mcmc_s1    base    25.307 0.770  0.227    22.504           0      29.806
+mcmc_s1    ours    25.355 0.772  0.219    22.579           0      30.046
+mcmc_s1 control    25.328 0.772  0.218    22.567           0      30.157
+
+PSNR by altitude
+  model     arm   55m  110m  160m  200m  257m  350m  450m
+mcmc_s0    base 25.47 25.81 24.50 25.46 26.28 25.93 22.76
+mcmc_s0    ours 25.52 25.75 24.23 25.46 26.35 25.71 22.69
+mcmc_s0 control 25.54 25.74 24.22 25.48 26.35 25.71 22.69
+mcmc_s1    base 25.50 25.20 24.57 25.69 26.45 25.69 22.62
+mcmc_s1    ours 25.19 25.57 24.79 25.69 26.30 25.81 22.70
+mcmc_s1 control 25.05 25.64 24.72 25.67 26.30 25.80 22.69
+
+variant       contrast             views   PSNR  block_lo  block_hi  SSIM  LPIPS  seed0  seed1  worse_0.1  n  blocks
+   mcmc ours - control               all  0.011    -0.011     0.034  -0.0  0.000 -0.006  0.027          0 75      10
+   mcmc ours - control without 200m/257m  0.016    -0.015     0.044  -0.0  0.000 -0.006  0.027          0 55       8
+   mcmc    ours - base               all -0.013    -0.074     0.065   0.0 -0.007 -0.073  0.047         16 75      10
+   mcmc    ours - base without 200m/257m -0.009    -0.089     0.091  -0.0 -0.005 -0.073  0.047         16 55       8
+   mcmc control - base               all -0.024    -0.104     0.074   0.0 -0.007 -0.067  0.020         18 75      10
+   mcmc control - base without 200m/257m -0.025    -0.131     0.103  -0.0 -0.006 -0.067  0.020         18 55       8
+
+  split     arm  gaussians  removed_per_step  virtual_cameras  train_minutes  peak_GB
+mcmc_s0    ours    2619428 [5, 29, 11, 7, 6]             1499           23.7      4.0
+mcmc_s0 control    2619428 [5, 29, 11, 7, 6]             1499           21.6      3.9
+mcmc_s1    ours    2619440 [0, 26, 11, 5, 4]             1499           23.0      4.0
+mcmc_s1 control    2619440 [0, 26, 11, 5, 4]             1499           20.9      3.9
+
+Excess solid angle in the base models: {'mcmc_s0': {'above_0.001_sr': 100, 'above_0.01_sr': 11, 'above_0.1_sr': 0, 'above_1_sr': 0}, 'mcmc_s1': {'above_0.001_sr': 89, 'above_0.01_sr': 6, 'above_0.1_sr': 0, 'above_1_sr': 0}}
+RULE: {'mcmc': {'1 recipe improves 3DGS-MCMC': False, '2 ours above 3DGS-MCMC': False}}
+ZIP: /kaggle/working/4px_zeit_E9_12_mcmc_results.zip | 6.1 MiB | SHA256 48efe433968084edc79c80acaa69535eafa7713a46567bf254c2bf9ffb37231d
+MODELS: /kaggle/working/4px_zeit_E9_12_mcmc_models
+[  0.2 min] E9.12 CELL DONE

@@ -1,0 +1,61 @@
+[  1.1 min] 594 train/val images ready
+[  1.8 min] scene ready: 519 training images, 1,398,805 initial points
+[  4.3 min] Tortho-Gaussian++: commit 62df282, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:03<00:00, 146MB/s] 
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 18.3MB/s]
+[ 11.5 min] gpu0 tortho_s0: smoke test passed (6.1 min); training on 519 images starts
+[ 11.5 min] gpu1 tortho_s1: smoke test passed (6.2 min); training on 519 images starts
+[ 23.6 min] gpu0 tortho_s0: iter 2500/30000, loss 0.0836859, about 133 min left
+[ 23.6 min] gpu1 tortho_s1: iter 2510/30000, loss 0.0989601, about 132 min left
+[ 32.6 min] gpu1 tortho_s1: iter 5000/30000, loss 0.0979832, about 105 min left
+[ 32.7 min] gpu0 tortho_s0: iter 5010/30000, loss 0.0947163, about 106 min left
+[ 41.5 min] gpu1 tortho_s1: iter 7510/30000, loss 0.0758874, about 90 min left
+[ 41.6 min] gpu0 tortho_s0: iter 7510/30000, loss 0.0738946, about 90 min left
+[ 50.6 min] gpu1 tortho_s1: iter 10000/30000, loss 0.0692268, about 78 min left
+[ 50.9 min] gpu0 tortho_s0: iter 10010/30000, loss 0.0630989, about 79 min left
+[ 59.9 min] gpu1 tortho_s1: iter 12510/30000, loss 0.0613242, about 68 min left
+[ 60.3 min] gpu0 tortho_s0: iter 12500/30000, loss 0.0570316, about 68 min left
+[ 69.3 min] gpu1 tortho_s1: iter 15000/30000, loss 0.0485569, about 58 min left
+[ 70.0 min] gpu0 tortho_s0: iter 15020/30000, loss 0.0550252, about 58 min left
+[ 78.4 min] gpu1 tortho_s1: iter 17500/30000, loss 0.0565879, about 48 min left
+[ 79.2 min] gpu0 tortho_s0: iter 17500/30000, loss 0.0461158, about 48 min left
+[ 87.2 min] gpu1 tortho_s1: iter 20000/30000, loss 0.0374119, about 38 min left
+[ 88.1 min] gpu0 tortho_s0: iter 20000/30000, loss 0.0564211, about 38 min left
+[ 95.7 min] gpu1 tortho_s1: iter 22500/30000, loss 0.0394973, about 28 min left
+[ 96.7 min] gpu0 tortho_s0: iter 22500/30000, loss 0.0403062, about 28 min left
+[104.0 min] gpu1 tortho_s1: iter 25010/30000, loss 0.0394078, about 18 min left
+[105.3 min] gpu0 tortho_s0: iter 25010/30000, loss 0.0383710, about 19 min left
+[112.2 min] gpu1 tortho_s1: iter 27500/30000, loss 0.0430768, about 9 min left
+[113.6 min] gpu0 tortho_s0: iter 27510/30000, loss 0.0519170, about 9 min left
+[120.3 min] gpu1 tortho_s1: iter 30000/30000, loss 0.0440607, about 0 min left
+[120.8 min] gpu1 tortho_s1: training done, scoring
+[121.9 min] gpu0 tortho_s0: iter 30000/30000, loss 0.0433749, about 0 min left
+[122.4 min] gpu0 tortho_s0: training done, scoring
+[124.1 min] gpu1 tortho_s1: DONE
+[125.7 min] gpu0 tortho_s0: DONE
+
+Validation, 75 views
+                  model  val_PSNR  SSIM  LPIPS  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+   Kerbl 3DGS (3 seeds)    22.416 0.707  0.276       NaN         NaN        NaN         NaN        NaN      NaN
+          Mip-Splatting    23.494 0.732  0.253       NaN         NaN        NaN         NaN        NaN      NaN
+ours on Kerbl (3 seeds)    24.883 0.764  0.223       NaN         NaN        NaN         NaN        NaN      NaN
+              tortho_s0    23.002 0.720  0.272    23.002      29.825  1786217.0         9.0    110.812    3.293
+       tortho_pruned_s0    12.059 0.495  0.418    12.059      11.668   832725.0        75.0    110.812    3.293
+              tortho_s1    24.051 0.750  0.241    24.051      29.836  1770815.0         0.0    109.226    3.236
+       tortho_pruned_s1    12.494 0.521  0.395    12.494      11.896   846548.0        75.0    109.226    3.236
+
+PSNR by altitude
+                  model   55m  110m  160m  200m  257m  350m  450m
+   Kerbl 3DGS (3 seeds) 25.47 23.80 22.57 20.76 14.18 25.76 22.70
+          Mip-Splatting 25.58 25.18 24.39 22.38 16.18 25.80 22.70
+ours on Kerbl (3 seeds) 25.40 24.64 24.27 24.91 25.15 25.87 22.71
+              tortho_s0 25.34 24.24 23.72 21.82 15.47 25.86 22.77
+       tortho_pruned_s0  8.99  9.46 11.07 14.72 13.20 15.80 16.23
+              tortho_s1 25.35 23.20 23.58 22.59 24.42 25.69 22.64
+       tortho_pruned_s1  9.10  9.34 11.49 16.43 13.69 16.04 16.99
+
+ZIP: /kaggle/working/4px_zeit_E11_07_tortho_results.zip | 9.7 MiB | SHA256 2e65a9b8ed57cc2acbf3c351994410f16177dffca11c65d7bbe8a4357da244d0
+MODELS: /kaggle/working/4px_zeit_E11_07_tortho_models
+[125.7 min] E11.07 tortho CELL DONE

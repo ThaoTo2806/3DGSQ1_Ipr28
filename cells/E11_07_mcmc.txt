@@ -1,0 +1,57 @@
+[  1.1 min] 594 train/val images ready
+[  1.8 min] scene ready: 519 training images, 1,398,805 initial points
+[  3.2 min] 3DGS-MCMC: commit 7b4fc9f, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:03<00:00, 176MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 15.7MB/s]
+[  8.4 min] gpu0 mcmc_s0: smoke test passed (4.5 min); training on 519 images starts
+[  8.4 min] gpu1 mcmc_s1: smoke test passed (4.5 min); training on 519 images starts
+[ 18.9 min] gpu1 mcmc_s1: iter 2500/30000, loss 0.0914429, about 116 min left
+[ 19.2 min] gpu0 mcmc_s0: iter 2510/30000, loss 0.1341889, about 119 min left
+[ 30.9 min] gpu1 mcmc_s1: iter 5000/30000, loss 0.1045777, about 113 min left
+[ 31.4 min] gpu0 mcmc_s0: iter 5010/30000, loss 0.0903175, about 115 min left
+[ 43.3 min] gpu1 mcmc_s1: iter 7510/30000, loss 0.0774568, about 105 min left
+[ 44.0 min] gpu0 mcmc_s0: iter 7510/30000, loss 0.0838085, about 107 min left
+[ 55.9 min] gpu1 mcmc_s1: iter 10010/30000, loss 0.0664910, about 95 min left
+[ 57.1 min] gpu0 mcmc_s0: iter 10000/30000, loss 0.0646211, about 98 min left
+[ 68.9 min] gpu1 mcmc_s1: iter 12510/30000, loss 0.0680661, about 85 min left
+[ 70.5 min] gpu0 mcmc_s0: iter 12510/30000, loss 0.0723167, about 87 min left
+[ 82.0 min] gpu1 mcmc_s1: iter 15010/30000, loss 0.0519521, about 74 min left
+[ 84.0 min] gpu0 mcmc_s0: iter 15000/30000, loss 0.0559486, about 76 min left
+[ 95.4 min] gpu1 mcmc_s1: iter 17510/30000, loss 0.0497614, about 62 min left
+[ 97.8 min] gpu0 mcmc_s0: iter 17500/30000, loss 0.0495835, about 64 min left
+[108.8 min] gpu1 mcmc_s1: iter 20000/30000, loss 0.0431572, about 50 min left
+[111.7 min] gpu0 mcmc_s0: iter 20000/30000, loss 0.0605077, about 52 min left
+[122.3 min] gpu1 mcmc_s1: iter 22500/30000, loss 0.0430017, about 38 min left
+[125.7 min] gpu0 mcmc_s0: iter 22500/30000, loss 0.0430484, about 39 min left
+[135.9 min] gpu1 mcmc_s1: iter 25010/30000, loss 0.0418656, about 25 min left
+[139.7 min] gpu0 mcmc_s0: iter 25000/30000, loss 0.0491193, about 26 min left
+[149.3 min] gpu1 mcmc_s1: iter 27500/30000, loss 0.0442745, about 13 min left
+[153.6 min] gpu0 mcmc_s0: iter 27500/30000, loss 0.0519398, about 13 min left
+[162.5 min] gpu1 mcmc_s1: iter 30000/30000, loss 0.0456757, about 0 min left
+[163.0 min] gpu1 mcmc_s1: training done, scoring
+[164.6 min] gpu1 mcmc_s1: DONE
+[167.4 min] gpu0 mcmc_s0: iter 30000/30000, loss 0.0458447, about 0 min left
+[168.0 min] gpu0 mcmc_s0: training done, scoring
+[169.7 min] gpu0 mcmc_s0: DONE
+
+Validation, 75 views
+                  model  val_PSNR  SSIM  LPIPS  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+   Kerbl 3DGS (3 seeds)    22.416 0.707  0.276       NaN         NaN        NaN         NaN        NaN      NaN
+          Mip-Splatting    23.494 0.732  0.253       NaN         NaN        NaN         NaN        NaN      NaN
+ours on Kerbl (3 seeds)    24.883 0.764  0.223       NaN         NaN        NaN         NaN        NaN      NaN
+                mcmc_s0    25.389 0.772  0.225    25.389      29.795  2619486.0         0.0    159.586    4.472
+                mcmc_s1    25.307 0.770  0.227    25.307      29.806  2619486.0         0.0    154.665    4.467
+
+PSNR by altitude
+                  model   55m  110m  160m  200m  257m  350m  450m
+   Kerbl 3DGS (3 seeds) 25.47 23.80 22.57 20.76 14.18 25.76 22.70
+          Mip-Splatting 25.58 25.18 24.39 22.38 16.18 25.80 22.70
+ours on Kerbl (3 seeds) 25.40 24.64 24.27 24.91 25.15 25.87 22.71
+                mcmc_s0 25.47 25.81 24.50 25.46 26.28 25.93 22.76
+                mcmc_s1 25.50 25.20 24.57 25.69 26.45 25.69 22.62
+
+ZIP: /kaggle/working/4px_zeit_E11_07_mcmc_results.zip | 5.7 MiB | SHA256 a664e9e2624c876dcea4627045cd8de5cdc1fca5923bd828d87bddf6788aa4fe
+MODELS: /kaggle/working/4px_zeit_E11_07_mcmc_models
+[169.7 min] E11.07 mcmc CELL DONE

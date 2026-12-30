@@ -1,0 +1,149 @@
+[  1.0 min] 594 train/val images ready
+[  1.2 min] scene ready: 137 training images, 165,256 of 1,398,805 initial points
+[  3.7 min] FastGS: commit 44e02a5, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 230MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 19.7MB/s]
+[  9.0 min] gpu1 fast_s1: smoke test passed (1.1 min); training on 137 images starts
+[  9.0 min] gpu0 fast_s0: smoke test passed (1.0 min); training on 137 images starts
+[ 10.6 min] gpu1 fast_s1: iter 2620/30000, loss 0.1034031, about 17 min left
+[ 10.6 min] gpu0 fast_s0: iter 2620/30000, loss 0.1172692, about 17 min left
+[ 11.8 min] gpu1 fast_s1: iter 5100/30000, loss 0.0846792, about 14 min left
+[ 11.8 min] gpu0 fast_s0: iter 5070/30000, loss 0.0800970, about 14 min left
+[ 13.1 min] gpu1 fast_s1: iter 7560/30000, loss 0.0930357, about 12 min left
+[ 13.1 min] gpu0 fast_s0: iter 7520/30000, loss 0.0924715, about 12 min left
+[ 14.4 min] gpu1 fast_s1: iter 10070/30000, loss 0.0695732, about 11 min left
+[ 14.4 min] gpu0 fast_s0: iter 10040/30000, loss 0.0704614, about 11 min left
+[ 15.7 min] gpu1 fast_s1: iter 12530/30000, loss 0.0757822, about 9 min left
+[ 15.7 min] gpu0 fast_s0: iter 12520/30000, loss 0.0807184, about 9 min left
+[ 17.1 min] gpu0 fast_s0: iter 15000/30000, loss 0.0638433, about 8 min left
+[ 17.1 min] gpu1 fast_s1: iter 15130/30000, loss 0.0561179, about 8 min left
+[ 18.3 min] gpu1 fast_s1: iter 17500/30000, loss 0.0614307, about 7 min left
+[ 18.3 min] gpu0 fast_s0: iter 17570/30000, loss 0.0652557, about 7 min left
+[ 19.5 min] gpu1 fast_s1: iter 20000/30000, loss 0.0571058, about 5 min left
+[ 19.5 min] gpu0 fast_s0: iter 20100/30000, loss 0.0646847, about 5 min left
+[ 20.6 min] gpu1 fast_s1: iter 22560/30000, loss 0.0607612, about 4 min left
+[ 20.6 min] gpu0 fast_s0: iter 22660/30000, loss 0.0683977, about 4 min left
+[ 21.7 min] gpu0 fast_s0: iter 25040/30000, loss 0.0737383, about 3 min left
+[ 21.8 min] gpu1 fast_s1: iter 25110/30000, loss 0.0631457, about 3 min left
+[ 22.9 min] gpu0 fast_s0: iter 27600/30000, loss 0.0467873, about 1 min left
+[ 23.0 min] gpu1 fast_s1: iter 27670/30000, loss 0.0558745, about 1 min left
+[ 24.0 min] gpu0 fast_s0: iter 30000/30000, loss 0.0587682, about 0 min left
+[ 24.1 min] gpu1 fast_s1: iter 30000/30000, loss 0.0599722, about 0 min left
+[ 24.2 min] gpu1 fast_s1: training done, scoring
+[ 24.2 min] gpu0 fast_s0: training done, scoring
+[ 25.7 min] gpu1 fast_s1: base done
+[ 25.7 min] gpu1 fast_s1: ours started (base 24.515 dB)
+[ 25.7 min] gpu0 fast_s0: base done
+[ 25.7 min] gpu0 fast_s0: ours started (base 24.411 dB)
+  gpu1 fast_s1_ours          1.1 min | step -1: val 24.515 dB, train 27.938 dB
+  gpu1 fast_s1_ours          1.1 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 222, 'above_0.01_sr': 21, 'above_0.1_sr': 0, 'above_1_sr': 0}; none removed yet
+  gpu0 fast_s0_ours          1.1 min | step -1: val 24.411 dB, train 27.956 dB
+  gpu0 fast_s0_ours          1.1 min | Gaussians whose opacity x excess solid angle is {'above_0.001_sr': 253, 'above_0.01_sr': 24, 'above_0.1_sr': 0, 'above_1_sr': 0}; none removed yet
+  gpu1 fast_s1_ours          1.1 min | step 0: 4 removed by excess, limit 1000
+  gpu1 fast_s1_ours          1.1 min | step 0: val 24.515 dB, train 27.932 dB
+  gpu0 fast_s0_ours          1.1 min | step 0: 5 removed by excess, limit 1000
+  gpu0 fast_s0_ours          1.1 min | step 0: val 24.420 dB, train 27.953 dB
+  gpu1 fast_s1_ours          1.7 min | iter 1000/5000, loss 0.0724, 2 min left
+  gpu1 fast_s1_ours          1.8 min | step 1000: 15 removed by corridor, limit 30
+  gpu1 fast_s1_ours          1.8 min | step 1000: val 24.144 dB, train 26.122 dB
+  gpu0 fast_s0_ours          1.7 min | iter 1000/5000, loss 0.0562, 2 min left
+  gpu0 fast_s0_ours          1.8 min | step 1000: 14 removed by corridor, limit 30
+  gpu0 fast_s0_ours          1.8 min | step 1000: val 23.899 dB, train 26.288 dB
+  gpu1 fast_s1_ours          2.4 min | iter 2000/5000, loss 0.0526, 2 min left
+  gpu0 fast_s0_ours          2.4 min | iter 2000/5000, loss 0.0786, 2 min left
+  gpu1 fast_s1_ours          2.4 min | step 2000: 8 removed by corridor, limit 30
+  gpu1 fast_s1_ours          2.4 min | step 2000: val 23.676 dB, train 25.447 dB
+  gpu0 fast_s0_ours          2.4 min | step 2000: 5 removed by corridor, limit 30
+  gpu0 fast_s0_ours          2.4 min | step 2000: val 24.309 dB, train 26.493 dB
+  gpu1 fast_s1_ours          3.0 min | iter 3000/5000, loss 0.0744, 1 min left
+  gpu1 fast_s1_ours          3.0 min | step 3000: 3 removed by corridor, limit 30
+  gpu1 fast_s1_ours          3.0 min | step 3000: val 24.445 dB, train 27.333 dB
+  gpu0 fast_s0_ours          3.0 min | iter 3000/5000, loss 0.0736, 1 min left
+  gpu0 fast_s0_ours          3.0 min | step 3000: 6 removed by corridor, limit 30
+  gpu0 fast_s0_ours          3.0 min | step 3000: val 24.155 dB, train 26.840 dB
+  gpu1 fast_s1_ours          3.6 min | iter 4000/5000, loss 0.0540, 1 min left
+  gpu0 fast_s0_ours          3.6 min | iter 4000/5000, loss 0.0477, 1 min left
+  gpu1 fast_s1_ours          3.6 min | step 4000: 7 removed by corridor, limit 30
+  gpu1 fast_s1_ours          3.6 min | step 4000: val 24.372 dB, train 27.246 dB
+  gpu0 fast_s0_ours          3.6 min | step 4000: 7 removed by corridor, limit 30
+  gpu0 fast_s0_ours          3.6 min | step 4000: val 24.005 dB, train 27.041 dB
+  gpu1 fast_s1_ours          4.2 min | iter 5000/5000, loss 0.0479, 0 min left
+  gpu0 fast_s0_ours          4.2 min | iter 5000/5000, loss 0.0740, 0 min left
+  gpu1 fast_s1_ours          5.2 min | step 5000: val 24.486 dB, train 27.887 dB
+[ 31.0 min] gpu1 fast_s1: control started (base 24.515 dB)
+  gpu0 fast_s0_ours          5.2 min | step 5000: val 24.338 dB, train 27.817 dB
+[ 31.0 min] gpu0 fast_s0: control started (base 24.411 dB)
+  gpu1 fast_s1_control       0.1 min | step 0: 4 removed by train_views, limit 4
+  gpu1 fast_s1_control       0.1 min | step 0: val 24.468 dB, train 27.863 dB
+  gpu0 fast_s0_control       0.1 min | step 0: 5 removed by train_views, limit 5
+  gpu0 fast_s0_control       0.1 min | step 0: val 24.177 dB, train 27.754 dB
+  gpu1 fast_s1_control       0.6 min | iter 1000/5000, loss 0.0686, 2 min left
+  gpu1 fast_s1_control       0.6 min | step 1000: 15 removed by train_views, limit 15
+  gpu1 fast_s1_control       0.6 min | step 1000: val 24.250 dB, train 27.075 dB  gpu0 fast_s0_control       0.6 min | iter 1000/5000, loss 0.0510, 2 min left
+
+  gpu0 fast_s0_control       0.6 min | step 1000: 14 removed by train_views, limit 14
+  gpu0 fast_s0_control       0.6 min | step 1000: val 23.501 dB, train 26.443 dB
+  gpu1 fast_s1_control       1.2 min | iter 2000/5000, loss 0.0452, 2 min left
+  gpu0 fast_s0_control       1.2 min | iter 2000/5000, loss 0.0739, 2 min left
+  gpu0 fast_s0_control       1.2 min | step 2000: 5 removed by train_views, limit 5
+  gpu1 fast_s1_control       1.2 min | step 2000: 8 removed by train_views, limit 8
+  gpu1 fast_s1_control       1.2 min | step 2000: val 24.442 dB, train 27.060 dB
+  gpu0 fast_s0_control       1.2 min | step 2000: val 24.284 dB, train 27.688 dB
+  gpu1 fast_s1_control       1.7 min | iter 3000/5000, loss 0.0708, 1 min left
+  gpu1 fast_s1_control       1.7 min | step 3000: 3 removed by train_views, limit 3
+  gpu0 fast_s0_control       1.7 min | iter 3000/5000, loss 0.0727, 1 min left
+  gpu1 fast_s1_control       1.8 min | step 3000: val 24.521 dB, train 27.835 dB
+  gpu0 fast_s0_control       1.7 min | step 3000: 6 removed by train_views, limit 6
+  gpu0 fast_s0_control       1.7 min | step 3000: val 24.009 dB, train 27.597 dB
+  gpu1 fast_s1_control       2.3 min | iter 4000/5000, loss 0.0526, 1 min left
+  gpu1 fast_s1_control       2.3 min | step 4000: 7 removed by train_views, limit 7
+  gpu0 fast_s0_control       2.3 min | iter 4000/5000, loss 0.0448, 1 min left
+  gpu1 fast_s1_control       2.3 min | step 4000: val 24.496 dB, train 27.873 dB
+  gpu0 fast_s0_control       2.3 min | step 4000: 7 removed by train_views, limit 7
+  gpu0 fast_s0_control       2.3 min | step 4000: val 24.426 dB, train 27.530 dB
+  gpu1 fast_s1_control       2.8 min | iter 5000/5000, loss 0.0467, 0 min left
+  gpu0 fast_s0_control       2.9 min | iter 5000/5000, loss 0.0725, 0 min left
+  gpu0 fast_s0_control       3.9 min | step 5000: val 24.424 dB, train 27.970 dB
+[ 35.0 min] gpu0 fast_s0: DONE
+  gpu1 fast_s1_control       3.9 min | step 5000: val 24.567 dB, train 27.973 dB
+[ 35.0 min] gpu1 fast_s1: DONE
+
+4px_zeit validation, 75 views | FastGS, 137 training images, 165,256 initial points
+  model     arm  val_PSNR  SSIM  LPIPS  min_PSNR  below_18dB  train_PSNR
+fast_s0    base    24.411 0.710  0.329    20.737           0      27.956
+fast_s0    ours    24.338 0.711  0.330    22.399           0      27.817
+fast_s0 control    24.424 0.711  0.329    22.402           0      27.970
+fast_s1    base    24.515 0.710  0.329    22.428           0      27.938
+fast_s1    ours    24.486 0.712  0.329    22.375           0      27.887
+fast_s1 control    24.567 0.712  0.329    22.397           0      27.973
+
+PSNR by altitude
+  model     arm   55m  110m  160m  200m  257m  350m  450m
+fast_s0    base 24.44 25.11 23.73 23.78 25.09 25.01 22.44
+fast_s0    ours 24.37 24.65 23.59 24.17 25.10 25.01 22.43
+fast_s0 control 24.45 24.83 23.79 24.22 25.07 24.99 22.44
+fast_s1    base 24.63 25.07 23.88 24.10 25.11 25.04 22.48
+fast_s1    ours 24.41 25.32 23.78 23.96 25.13 25.06 22.43
+fast_s1 control 24.54 25.40 23.97 24.01 25.10 25.09 22.44
+
+variant       contrast             views   PSNR  block_lo  block_hi   SSIM  LPIPS  seed0  seed1  worse_0.1  n  blocks
+   fast ours - control               all -0.084    -0.135    -0.032 -0.000  0.001 -0.086 -0.082         32 75      10
+   fast ours - control without 200m/257m -0.111    -0.159    -0.054 -0.000  0.001 -0.086 -0.082         29 55       8
+   fast    ours - base               all -0.051    -0.112     0.010  0.001  0.000 -0.072 -0.030         32 75      10
+   fast    ours - base without 200m/257m -0.095    -0.139    -0.050  0.001  0.001 -0.072 -0.030         26 55       8
+   fast control - base               all  0.033    -0.015     0.082  0.001 -0.000  0.014  0.052          6 75      10
+   fast control - base without 200m/257m  0.016    -0.031     0.055  0.001 -0.000  0.014  0.052          4 55       8
+
+  split     arm  gaussians removed_per_step  virtual_cameras  train_minutes  peak_GB
+fast_s0    ours     353339 [5, 14, 5, 6, 7]             1499            3.1      2.4
+fast_s0 control     353339 [5, 14, 5, 6, 7]             1499            2.8      2.4
+fast_s1    ours     349876 [4, 15, 8, 3, 7]             1499            3.1      2.4
+fast_s1 control     349876 [4, 15, 8, 3, 7]             1499            2.8      2.4
+
+Excess solid angle in the base models: {'fast_s0': {'above_0.001_sr': 253, 'above_0.01_sr': 24, 'above_0.1_sr': 0, 'above_1_sr': 0}, 'fast_s1': {'above_0.001_sr': 222, 'above_0.01_sr': 21, 'above_0.1_sr': 0, 'above_1_sr': 0}}
+RULE: {'fast': {'1 recipe improves X at this density': False, '2 ours above X at this density': False}}
+ZIP: /kaggle/working/4px_zeit_E11_09_fast_keep4_results.zip | 10.4 MiB | SHA256 5c5fb195416dd3913728c55743890b58f7a8dd1fe41ea870ecb532b974a1225e
+MODELS: /kaggle/working/4px_zeit_E11_09_fast_keep4_models
+[ 35.0 min] E11.09 fast keep 4 CELL DONE
