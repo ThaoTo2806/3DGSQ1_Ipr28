@@ -1,0 +1,62 @@
+[  1.1 min] 594 train/val images ready
+[  1.4 min] lens: {'k1': 0.00672664101134626, 'observations': 3618836, 'error_px_before': 0.6514636966091653, 'error_px_after': 0.21270674640143825, 'corner_px': 2.78812636633118, 'f': 0.8536903027190873, 'cx': 0.5017965875176339, 'cy': 0.5014132197777333}
+[  6.1 min] photos undistorted
+[  6.7 min] principal point offset at 1600x900: (2.875, 1.272) px, now used in training and evaluation
+[  6.7 min] scene ready: 519 training images, 1,398,805 initial points
+[  8.2 min] 3DGS-MCMC: commit 7b4fc9f, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:03<00:00, 184MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 22.6MB/s]
+[ 13.5 min] gpu1 mcmc_s1: smoke test passed (4.6 min); training on 519 images starts
+[ 13.5 min] gpu0 mcmc_s0: smoke test passed (4.6 min); training on 519 images starts
+[ 23.8 min] gpu0 mcmc_s0: iter 2500/30000, loss 0.0855883, about 114 min left
+[ 24.2 min] gpu1 mcmc_s1: iter 2510/30000, loss 0.0921843, about 118 min left
+[ 35.5 min] gpu0 mcmc_s0: iter 5010/30000, loss 0.0809658, about 110 min left
+[ 36.4 min] gpu1 mcmc_s1: iter 5000/30000, loss 0.0791574, about 115 min left
+[ 47.5 min] gpu0 mcmc_s0: iter 7510/30000, loss 0.0680043, about 102 min left
+[ 49.1 min] gpu1 mcmc_s1: iter 7510/30000, loss 0.0628415, about 107 min left
+[ 59.7 min] gpu0 mcmc_s0: iter 10010/30000, loss 0.0565447, about 92 min left
+[ 61.9 min] gpu1 mcmc_s1: iter 10000/30000, loss 0.0560564, about 97 min left
+[ 72.2 min] gpu0 mcmc_s0: iter 12510/30000, loss 0.0523220, about 82 min left
+[ 75.1 min] gpu1 mcmc_s1: iter 12510/30000, loss 0.0475676, about 86 min left
+[ 84.8 min] gpu0 mcmc_s0: iter 15000/30000, loss 0.0398278, about 71 min left
+[ 88.3 min] gpu1 mcmc_s1: iter 15000/30000, loss 0.0415092, about 75 min left
+[ 97.6 min] gpu0 mcmc_s0: iter 17500/30000, loss 0.0369907, about 60 min left
+[101.7 min] gpu1 mcmc_s1: iter 17510/30000, loss 0.0385254, about 63 min left
+[110.4 min] gpu0 mcmc_s0: iter 20000/30000, loss 0.0427825, about 48 min left
+[115.2 min] gpu1 mcmc_s1: iter 20000/30000, loss 0.0350345, about 51 min left
+[123.3 min] gpu0 mcmc_s0: iter 22510/30000, loss 0.0328678, about 37 min left
+[128.7 min] gpu1 mcmc_s1: iter 22510/30000, loss 0.0354716, about 38 min left
+[136.1 min] gpu0 mcmc_s0: iter 25010/30000, loss 0.0307328, about 24 min left
+[142.1 min] gpu1 mcmc_s1: iter 25000/30000, loss 0.0329471, about 26 min left
+[148.8 min] gpu0 mcmc_s0: iter 27510/30000, loss 0.0354366, about 12 min left
+[155.4 min] gpu1 mcmc_s1: iter 27510/30000, loss 0.0303632, about 13 min left
+[161.3 min] gpu0 mcmc_s0: iter 30000/30000, loss 0.0338420, about 0 min left
+[161.7 min] gpu0 mcmc_s0: training done, scoring
+[163.6 min] gpu0 mcmc_s0: DONE
+[168.5 min] gpu1 mcmc_s1: iter 30000/30000, loss 0.0322481, about 0 min left
+[169.1 min] gpu1 mcmc_s1: training done, scoring
+[170.9 min] gpu1 mcmc_s1: DONE
+
+Validation, 75 views
+            model  val_PSNR  SSIM  LPIPS  PSNR_pinhole  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+    E14.01 FastGS    27.086 0.847  0.178           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+E14.01 FastGS Big    27.110 0.855  0.149           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+ E14.01 3DGS-MCMC    27.261 0.862  0.152           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+E14.01 Kerbl 3DGS    23.711 0.778  0.219           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+          mcmc_s0    27.000 0.865  0.153         27.01     27.00      31.677  2619486.0         0.0    148.234    4.473
+          mcmc_s1    27.210 0.865  0.153         27.22     27.21      31.621  2619486.0         0.0    155.571    4.468
+
+PSNR by altitude
+            model   55m  110m  160m  200m  257m  350m  450m
+    E14.01 FastGS 26.57 26.19 26.28 26.31 28.83 29.44 26.35
+E14.01 FastGS Big 26.35 26.53 25.82 27.06 28.56 29.65 26.16
+ E14.01 3DGS-MCMC 26.55 26.33 25.72 27.20 29.38 29.82 26.50
+E14.01 Kerbl 3DGS 26.84 24.72 24.87 19.11 13.95 29.77 26.25
+          mcmc_s0 24.56 26.63 25.96 26.96 29.22 30.24 26.67
+          mcmc_s1 26.84 25.96 25.18 27.61 29.43 29.80 26.46
+
+ZIP: /kaggle/working/4px_zeit_E15_03_mcmc_results.zip | 6.1 MiB | SHA256 e2c115bb3ce57e2362b4cb462b8530475ae63306c9861b9104f0475c0c1a49e7
+MODELS: /kaggle/working/4px_zeit_E15_03_mcmc_models
+[170.9 min] E15.03 mcmc CELL DONE

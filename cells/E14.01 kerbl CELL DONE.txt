@@ -1,0 +1,59 @@
+[  1.1 min] 594 train/val images ready
+[  1.8 min] principal point offset at 1600x900: (2.875, 1.272) px, now used in training and evaluation
+[  1.8 min] scene ready: 519 training images, 1,398,805 initial points
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 253MB/s] 
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 17.7MB/s]
+[  8.2 min] gpu1 kerbl_s1: smoke test passed (5.8 min); training on 519 images starts
+[  8.2 min] gpu0 kerbl_s0: smoke test passed (5.8 min); training on 519 images starts
+[ 20.1 min] gpu0 kerbl_s0: iter 2510/30000, loss 0.0760482, about 131 min left
+[ 20.2 min] gpu1 kerbl_s1: iter 2500/30000, loss 0.0674949, about 132 min left
+[ 30.5 min] gpu0 kerbl_s0: iter 5010/30000, loss 0.0624791, about 111 min left
+[ 30.8 min] gpu1 kerbl_s1: iter 5010/30000, loss 0.0940946, about 113 min left
+[ 42.0 min] gpu0 kerbl_s0: iter 7500/30000, loss 0.0466856, about 102 min left
+[ 42.5 min] gpu1 kerbl_s1: iter 7500/30000, loss 0.0540129, about 103 min left
+[ 54.6 min] gpu0 kerbl_s0: iter 10010/30000, loss 0.0453728, about 93 min left
+[ 55.3 min] gpu1 kerbl_s1: iter 10000/30000, loss 0.0435106, about 94 min left
+[ 67.6 min] gpu0 kerbl_s0: iter 12510/30000, loss 0.0460451, about 83 min left
+[ 68.5 min] gpu1 kerbl_s1: iter 12510/30000, loss 0.0398841, about 84 min left
+[ 80.7 min] gpu0 kerbl_s0: iter 15000/30000, loss 0.0349462, about 73 min left
+[ 81.8 min] gpu1 kerbl_s1: iter 15000/30000, loss 0.0353478, about 74 min left
+[ 93.0 min] gpu0 kerbl_s0: iter 17510/30000, loss 0.0346835, about 61 min left
+[ 94.6 min] gpu1 kerbl_s1: iter 17500/30000, loss 0.0375450, about 62 min left
+[104.9 min] gpu0 kerbl_s0: iter 20000/30000, loss 0.0358587, about 48 min left
+[107.1 min] gpu1 kerbl_s1: iter 20000/30000, loss 0.0284914, about 49 min left
+[116.5 min] gpu0 kerbl_s0: iter 22510/30000, loss 0.0290295, about 36 min left
+[119.1 min] gpu1 kerbl_s1: iter 22500/30000, loss 0.0277047, about 37 min left
+[127.7 min] gpu0 kerbl_s0: iter 25000/30000, loss 0.0319429, about 24 min left
+[131.0 min] gpu1 kerbl_s1: iter 25000/30000, loss 0.0285465, about 25 min left
+[138.8 min] gpu0 kerbl_s0: iter 27510/30000, loss 0.0312962, about 12 min left
+[142.7 min] gpu1 kerbl_s1: iter 27500/30000, loss 0.0271260, about 12 min left
+[149.8 min] gpu0 kerbl_s0: iter 30000/30000, loss 0.0306760, about 0 min left
+[150.3 min] gpu0 kerbl_s0: training done, scoring
+[152.0 min] gpu0 kerbl_s0: DONE
+[154.2 min] gpu1 kerbl_s1: iter 30000/30000, loss 0.0286689, about 0 min left
+[154.8 min] gpu1 kerbl_s1: training done, scoring
+[156.5 min] gpu1 kerbl_s1: DONE
+
+Validation, 75 views
+                            model  val_PSNR  SSIM  LPIPS  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+             OLD FastGS (centred)    25.091 0.751  0.254       NaN         NaN        NaN         NaN        NaN      NaN
+         OLD FastGS Big (centred)    24.815 0.759  0.218       NaN         NaN        NaN         NaN        NaN      NaN
+          OLD 3DGS-MCMC (centred)    25.348 0.771  0.226       NaN         NaN        NaN         NaN        NaN      NaN
+OLD Kerbl 3DGS, 3 seeds (centred)    22.416 0.707  0.276       NaN         NaN        NaN         NaN        NaN      NaN
+                         kerbl_s0    23.287 0.767  0.227    23.287      32.260  3007928.0        17.0    142.076    5.157
+                         kerbl_s1    24.134 0.790  0.210    24.134      32.338  3038301.0        10.0    146.579    5.163
+
+PSNR by altitude
+                            model   55m  110m  160m  200m  257m  350m  450m
+             OLD FastGS (centred) 25.33 25.40 24.95 24.70 25.49 25.46 22.68
+         OLD FastGS Big (centred) 25.17 25.80 24.61 25.20 22.84 25.70 22.57
+          OLD 3DGS-MCMC (centred) 25.49 25.50 24.54 25.58 26.36 25.81 22.69
+OLD Kerbl 3DGS, 3 seeds (centred) 25.47 23.80 22.57 20.76 14.18 25.76 22.70
+                         kerbl_s0 26.95 24.89 24.20 14.63 15.44 30.02 26.33
+                         kerbl_s1 26.72 24.56 25.54 23.59 12.45 29.52 26.16
+
+ZIP: /kaggle/working/4px_zeit_E14_01_kerbl_results.zip | 5.3 MiB | SHA256 b72cb8ca9bc8871a5f0de1e0cafb0463e17281bd1200a4b9c7d225f8f0401e9b
+MODELS: /kaggle/working/4px_zeit_E14_01_kerbl_models
+[156.6 min] E14.01 kerbl CELL DONE

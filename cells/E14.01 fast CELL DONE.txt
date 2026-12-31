@@ -1,0 +1,94 @@
+[  1.1 min] 594 train/val images ready
+[  1.8 min] principal point offset at 1600x900: (2.875, 1.272) px, now used in training and evaluation
+[  1.8 min] scene ready: 519 training images, 1,398,805 initial points
+[  4.3 min] FastGS: commit 44e02a5, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:03<00:00, 184MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 15.5MB/s]
+[  8.3 min] gpu0 fast_s0: smoke test passed (3.3 min); training on 519 images starts
+[  8.3 min] gpu1 fast_s1: smoke test passed (3.4 min); training on 519 images starts
+[ 13.2 min] gpu0 fast_s0: iter 2540/30000, loss 0.0761263, about 52 min left
+[ 13.3 min] gpu1 fast_s1: iter 2500/30000, loss 0.0765466, about 55 min left
+[ 15.9 min] gpu0 fast_s0: iter 5000/30000, loss 0.0638997, about 38 min left
+[ 16.3 min] gpu1 fast_s1: iter 5000/30000, loss 0.0535732, about 40 min left
+[ 18.6 min] gpu0 fast_s0: iter 7560/30000, loss 0.0554846, about 30 min left
+[ 19.2 min] gpu1 fast_s1: iter 7550/30000, loss 0.0469634, about 32 min left
+[ 21.1 min] gpu0 fast_s0: iter 10060/30000, loss 0.0461113, about 25 min left
+[ 21.7 min] gpu1 fast_s1: iter 10000/30000, loss 0.0462668, about 27 min left
+[ 23.5 min] gpu0 fast_s0: iter 12560/30000, loss 0.0506331, about 21 min left
+[ 24.3 min] gpu1 fast_s1: iter 12570/30000, loss 0.0422242, about 22 min left
+[ 25.8 min] gpu0 fast_s0: iter 15080/30000, loss 0.0362616, about 17 min left
+[ 26.7 min] gpu1 fast_s1: iter 15050/30000, loss 0.0466912, about 18 min left
+[ 27.8 min] gpu0 fast_s0: iter 17600/30000, loss 0.0370238, about 14 min left
+[ 28.8 min] gpu1 fast_s1: iter 17530/30000, loss 0.0400260, about 15 min left
+[ 29.6 min] gpu0 fast_s0: iter 20010/30000, loss 0.0331189, about 11 min left
+[ 30.7 min] gpu1 fast_s1: iter 20040/30000, loss 0.0409746, about 11 min left
+[ 31.4 min] gpu0 fast_s0: iter 22610/30000, loss 0.0352802, about 8 min left
+[ 32.6 min] gpu1 fast_s1: iter 22520/30000, loss 0.0402688, about 8 min left
+[ 33.2 min] gpu0 fast_s0: iter 25100/30000, loss 0.0324136, about 5 min left
+[ 34.4 min] gpu1 fast_s1: iter 25010/30000, loss 0.0318668, about 5 min left
+[ 34.9 min] gpu0 fast_s0: iter 27590/30000, loss 0.0350186, about 2 min left
+[ 36.2 min] gpu1 fast_s1: iter 27500/30000, loss 0.0332601, about 3 min left
+[ 36.7 min] gpu0 fast_s0: iter 30000/30000, loss 0.0339807, about 0 min left
+[ 36.8 min] gpu0 fast_s0: training done, scoring
+[ 38.2 min] gpu1 fast_s1: iter 30000/30000, loss 0.0342894, about 0 min left
+[ 38.3 min] gpu1 fast_s1: training done, scoring
+[ 38.3 min] gpu0 fast_s0: DONE
+[ 39.8 min] gpu1 fast_s1: DONE
+[ 42.0 min] gpu0 fastbig_s0: smoke test passed (3.3 min); training on 519 images starts
+[ 43.5 min] gpu1 fastbig_s1: smoke test passed (3.3 min); training on 519 images starts
+[ 47.2 min] gpu0 fastbig_s0: iter 2520/30000, loss 0.0833170, about 56 min left
+[ 48.9 min] gpu1 fastbig_s1: iter 2510/30000, loss 0.0905738, about 59 min left
+[ 51.1 min] gpu0 fastbig_s0: iter 5000/30000, loss 0.0627676, about 45 min left
+[ 53.2 min] gpu1 fastbig_s1: iter 5000/30000, loss 0.0518852, about 48 min left
+[ 55.0 min] gpu0 fastbig_s0: iter 7530/30000, loss 0.0463007, about 39 min left
+[ 57.3 min] gpu1 fastbig_s1: iter 7520/30000, loss 0.0499624, about 41 min left
+[ 58.8 min] gpu0 fastbig_s0: iter 10050/30000, loss 0.0393364, about 33 min left
+[ 61.4 min] gpu1 fastbig_s1: iter 10040/30000, loss 0.0459895, about 35 min left
+[ 62.4 min] gpu0 fastbig_s0: iter 12510/30000, loss 0.0385184, about 28 min left
+[ 65.2 min] gpu1 fastbig_s1: iter 12530/30000, loss 0.0357159, about 30 min left
+[ 65.9 min] gpu0 fastbig_s0: iter 15060/30000, loss 0.0316516, about 24 min left
+[ 68.7 min] gpu0 fastbig_s0: iter 17500/30000, loss 0.0266566, about 19 min left
+[ 68.9 min] gpu1 fastbig_s1: iter 15040/30000, loss 0.0330857, about 25 min left
+[ 71.4 min] gpu0 fastbig_s0: iter 20070/30000, loss 0.0275483, about 15 min left
+[ 71.9 min] gpu1 fastbig_s1: iter 17530/30000, loss 0.0279122, about 20 min left
+[ 74.0 min] gpu0 fastbig_s0: iter 22540/30000, loss 0.0253936, about 11 min left
+[ 74.9 min] gpu1 fastbig_s1: iter 20060/30000, loss 0.0335412, about 16 min left
+[ 76.6 min] gpu0 fastbig_s0: iter 25010/30000, loss 0.0280352, about 7 min left
+[ 77.6 min] gpu1 fastbig_s1: iter 22510/30000, loss 0.0280581, about 11 min left
+[ 79.3 min] gpu0 fastbig_s0: iter 27560/30000, loss 0.0292772, about 3 min left
+[ 80.4 min] gpu1 fastbig_s1: iter 25050/30000, loss 0.0265185, about 7 min left
+[ 81.9 min] gpu0 fastbig_s0: iter 30000/30000, loss 0.0277536, about 0 min left
+[ 82.2 min] gpu0 fastbig_s0: training done, scoring
+[ 83.2 min] gpu1 fastbig_s1: iter 27500/30000, loss 0.0265616, about 4 min left
+[ 83.8 min] gpu0 fastbig_s0: DONE
+[ 86.0 min] gpu1 fastbig_s1: iter 30000/30000, loss 0.0266969, about 0 min left
+[ 86.4 min] gpu1 fastbig_s1: training done, scoring
+[ 88.0 min] gpu1 fastbig_s1: DONE
+
+Validation, 75 views
+                            model  val_PSNR  SSIM  LPIPS  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+             OLD FastGS (centred)    25.091 0.751  0.254       NaN         NaN        NaN         NaN        NaN      NaN
+         OLD FastGS Big (centred)    24.815 0.759  0.218       NaN         NaN        NaN         NaN        NaN      NaN
+          OLD 3DGS-MCMC (centred)    25.348 0.771  0.226       NaN         NaN        NaN         NaN        NaN      NaN
+OLD Kerbl 3DGS, 3 seeds (centred)    22.416 0.707  0.276       NaN         NaN        NaN         NaN        NaN      NaN
+                          fast_s0    27.059 0.847  0.178    27.059      30.811   914512.0         0.0     28.512    2.945
+                          fast_s1    27.112 0.847  0.178    27.112      30.816   891592.0         0.0     30.013    2.950
+                       fastbig_s0    27.054 0.855  0.149    27.054      32.455  1880346.0         0.0     40.184    4.081
+                       fastbig_s1    27.167 0.855  0.149    27.166      32.428  1870579.0         0.0     42.852    4.184
+
+PSNR by altitude
+                            model   55m  110m  160m  200m  257m  350m  450m
+             OLD FastGS (centred) 25.33 25.40 24.95 24.70 25.49 25.46 22.68
+         OLD FastGS Big (centred) 25.17 25.80 24.61 25.20 22.84 25.70 22.57
+          OLD 3DGS-MCMC (centred) 25.49 25.50 24.54 25.58 26.36 25.81 22.69
+OLD Kerbl 3DGS, 3 seeds (centred) 25.47 23.80 22.57 20.76 14.18 25.76 22.70
+                          fast_s0 26.58 26.14 26.17 26.29 28.82 29.45 26.38
+                          fast_s1 26.56 26.25 26.39 26.32 28.83 29.43 26.33
+                       fastbig_s0 26.43 26.47 25.75 26.99 28.30 29.63 26.14
+                       fastbig_s1 26.27 26.60 25.88 27.12 28.82 29.67 26.18
+
+ZIP: /kaggle/working/4px_zeit_E14_01_fast_results.zip | 12.4 MiB | SHA256 35610750eb685ac5dd6479d927127a201d4946a840ae02e5ff66a0872052bbbd
+MODELS: /kaggle/working/4px_zeit_E14_01_fast_models
+[ 88.0 min] E14.01 fast CELL DONE
