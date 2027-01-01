@@ -1,0 +1,65 @@
+[  1.0 min] 594 train/val images ready
+[  1.0 min] camera positions moved by 0.0341 (median), 0.0412 (largest) scene units
+[  1.0 min] lens and readout: {'f': 0.8557585642500735, 'cx': 0.49892283654803976, 'cy': 0.5011920106356488, 'k1': -0.017744649092068163, 'k2': 0.05346487135997383, 'p1': -0.00022169172207983813, 'p2': -0.0014012942173225059, 'readout_s': 0.0}
+[  5.8 min] photos undistorted
+[  6.5 min] principal point offset at 1600x900: (-1.723, 1.073) px, now used in training and evaluation
+[  6.5 min] scene ready: 519 training images, 1,398,805 initial points
+[  7.9 min] 3DGS-MCMC: commit 7b4fc9f, extensions built
+Downloading: "https://download.pytorch.org/models/vgg16-397923af.pth" to /root/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+100%|██████████| 528M/528M [00:02<00:00, 224MB/s]  
+Downloading: "https://raw.githubusercontent.com/richzhang/PerceptualSimilarity/master/lpips/weights/v0.1/vgg.pth" to /root/.cache/torch/hub/checkpoints/vgg.pth
+100%|██████████| 7.12k/7.12k [00:00<00:00, 15.0MB/s]
+[ 13.4 min] gpu1 refined_s1: smoke test passed (4.8 min); training on 519 images starts
+[ 13.4 min] gpu0 refined_s0: smoke test passed (4.8 min); training on 519 images starts
+[ 24.5 min] gpu0 refined_s0: iter 2510/30000, loss 0.0973915, about 121 min left
+[ 24.7 min] gpu1 refined_s1: iter 2500/30000, loss 0.0771103, about 125 min left
+[ 36.9 min] gpu0 refined_s0: iter 5000/30000, loss 0.0758521, about 118 min left
+[ 37.6 min] gpu1 refined_s1: iter 5000/30000, loss 0.0738507, about 121 min left
+[ 49.8 min] gpu0 refined_s0: iter 7510/30000, loss 0.0652698, about 109 min left
+[ 51.1 min] gpu1 refined_s1: iter 7510/30000, loss 0.0607117, about 113 min left
+[ 63.0 min] gpu0 refined_s0: iter 10000/30000, loss 0.0466527, about 99 min left
+[ 64.6 min] gpu1 refined_s1: iter 10000/30000, loss 0.0524658, about 103 min left
+[ 76.3 min] gpu0 refined_s0: iter 12500/30000, loss 0.0419059, about 88 min left
+[ 78.5 min] gpu1 refined_s1: iter 12500/30000, loss 0.0415726, about 91 min left
+[ 89.9 min] gpu0 refined_s0: iter 15000/30000, loss 0.0368904, about 77 min left
+[ 92.6 min] gpu1 refined_s1: iter 15000/30000, loss 0.0369683, about 79 min left
+[103.5 min] gpu0 refined_s0: iter 17500/30000, loss 0.0331456, about 64 min left
+[106.7 min] gpu1 refined_s1: iter 17500/30000, loss 0.0385775, about 67 min left
+[117.2 min] gpu0 refined_s0: iter 20000/30000, loss 0.0384733, about 52 min left
+[121.0 min] gpu1 refined_s1: iter 20010/30000, loss 0.0301072, about 54 min left
+[130.8 min] gpu0 refined_s0: iter 22500/30000, loss 0.0286248, about 39 min left
+[135.2 min] gpu1 refined_s1: iter 22500/30000, loss 0.0282796, about 41 min left
+[144.6 min] gpu0 refined_s0: iter 25010/30000, loss 0.0262974, about 26 min left
+[149.4 min] gpu1 refined_s1: iter 25000/30000, loss 0.0292815, about 27 min left
+[158.1 min] gpu0 refined_s0: iter 27500/30000, loss 0.0295329, about 13 min left
+[163.5 min] gpu1 refined_s1: iter 27500/30000, loss 0.0277817, about 14 min left
+[171.5 min] gpu0 refined_s0: iter 30000/30000, loss 0.0291690, about 0 min left
+[172.1 min] gpu0 refined_s0: training done, scoring
+[174.0 min] gpu0 refined_s0: DONE
+[177.5 min] gpu1 refined_s1: iter 30000/30000, loss 0.0284404, about 0 min left
+[178.0 min] gpu1 refined_s1: training done, scoring
+[179.8 min] gpu1 refined_s1: DONE
+
+Validation, 75 views
+                  model  val_PSNR  SSIM  LPIPS  PSNR_pinhole  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+affine E15.04 (2 seeds)    28.731  0.87  0.149           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+             refined_s0    29.044  0.88  0.143        29.118    29.043      32.508  2619486.0         0.0     158.66    4.526
+             refined_s1    29.062  0.88  0.144        29.137    29.062      32.491  2619486.0         0.0     164.58    4.520
+
+PSNR by altitude
+                  model   55m  110m  160m  200m  257m  350m  450m
+affine E15.04 (2 seeds) 27.61 31.32 27.03 27.82 29.50 29.85 26.68
+             refined_s0 28.02 31.50 27.21 27.83 29.87 30.38 27.62
+             refined_s1 28.09 31.64 27.14 28.14 30.03 29.93 27.39
+
+refined - affine (E15.04), per-view mean of the seeds
+  all altitudes  PSNR  +0.3220 [+0.2317, +0.4234]
+  all altitudes  SSIM  +0.0104 [+0.0083, +0.0133]
+  all altitudes  LPIPS -0.0059 [-0.0072, -0.0048]
+  without 110 m  PSNR  +0.3370 [+0.2265, +0.4624]
+  without 110 m  SSIM  +0.0111 [+0.0087, +0.0147]
+  without 110 m  LPIPS -0.0063 [-0.0079, -0.0050]
+
+ZIP: /kaggle/working/4px_zeit_E16_02_refined_results.zip | 6.3 MiB | SHA256 6524508ee099274cda43d39342cc02264f2ea92bf50a54ced0a1528d668aeeaa
+MODELS: /kaggle/working/4px_zeit_E16_02_refined_models
+[179.8 min] E16.02 refined CELL DONE

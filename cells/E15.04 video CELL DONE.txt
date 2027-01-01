@@ -1,0 +1,53 @@
+[  0.0 min] 594 train/val images ready
+[  0.3 min] lens: {'k1': 0.00672664101134626, 'observations': 3618836, 'error_px_before': 0.6514636966091653, 'error_px_after': 0.21270674640143825, 'corner_px': 2.78812636633118, 'f': 0.8536903027190873, 'cx': 0.5017965875176339, 'cy': 0.5014132197777333}
+[  5.0 min] photos undistorted
+[  5.7 min] principal point offset at 1600x900: (2.875, 1.272) px, now used in training and evaluation
+[  5.7 min] scene ready: 519 training images, 1,398,805 initial points
+[  5.7 min] ln brightness from the camera record, mean by video: {'55m': -0.128, '110m': -0.122, '160m': 0.031, '200m': 0.099, '257m': 0.083, '350m': 0.086, '450m': 0.105}
+[  7.0 min] 3DGS-MCMC: commit 7b4fc9f, extensions built
+[ 11.8 min] gpu1 video_s1: smoke test passed (4.4 min); training on 519 images starts
+[ 12.2 min] gpu0 video_s0: smoke test passed (4.7 min); training on 519 images starts
+[ 22.6 min] gpu1 video_s1: iter 2500/30000, loss 0.0773565, about 118 min left
+[ 23.6 min] gpu0 video_s0: iter 2500/30000, loss 0.0820659, about 126 min left
+[ 34.9 min] gpu1 video_s1: iter 5010/30000, loss 0.0848933, about 115 min left
+[ 36.9 min] gpu0 video_s0: iter 5000/30000, loss 0.0772434, about 123 min left
+[ 47.6 min] gpu1 video_s1: iter 7510/30000, loss 0.0613904, about 107 min left
+[ 50.5 min] gpu0 video_s0: iter 7500/30000, loss 0.0593128, about 115 min left
+[ 60.4 min] gpu1 video_s1: iter 10000/30000, loss 0.0542395, about 97 min left
+[ 64.6 min] gpu0 video_s0: iter 10010/30000, loss 0.0535614, about 105 min left
+[ 73.5 min] gpu1 video_s1: iter 12500/30000, loss 0.0428856, about 86 min left
+[ 78.9 min] gpu0 video_s0: iter 12510/30000, loss 0.0506096, about 93 min left
+[ 86.9 min] gpu1 video_s1: iter 15010/30000, loss 0.0373510, about 75 min left
+[ 93.4 min] gpu0 video_s0: iter 15000/30000, loss 0.0391394, about 81 min left
+[100.3 min] gpu1 video_s1: iter 17510/30000, loss 0.0359883, about 63 min left
+[108.0 min] gpu0 video_s0: iter 17510/30000, loss 0.0392295, about 68 min left
+[113.7 min] gpu1 video_s1: iter 20000/30000, loss 0.0315622, about 51 min left
+[122.6 min] gpu0 video_s0: iter 20000/30000, loss 0.0418422, about 55 min left
+[127.3 min] gpu1 video_s1: iter 22510/30000, loss 0.0345573, about 38 min left
+[137.3 min] gpu0 video_s0: iter 22510/30000, loss 0.0330541, about 42 min left
+[140.8 min] gpu1 video_s1: iter 25010/30000, loss 0.0306180, about 26 min left
+[151.9 min] gpu0 video_s0: iter 25000/30000, loss 0.0358579, about 28 min left
+[154.2 min] gpu1 video_s1: iter 27510/30000, loss 0.0288043, about 13 min left
+[166.6 min] gpu0 video_s0: iter 27500/30000, loss 0.0319883, about 14 min left
+[167.3 min] gpu1 video_s1: iter 30000/30000, loss 0.0309750, about 0 min left
+[167.9 min] gpu1 video_s1: training done, scoring
+[169.7 min] gpu1 video_s1: DONE
+[181.1 min] gpu0 video_s0: iter 30000/30000, loss 0.0325217, about 0 min left
+[181.5 min] gpu0 video_s0: training done, scoring
+[183.5 min] gpu0 video_s0: DONE
+
+Validation, 75 views
+                           model  val_PSNR  SSIM  LPIPS  PSNR_pinhole  PSNR_raw  train_PSNR  gaussians  below_18dB  train_min  peak_GB
+base 3DGS-MCMC (E14.01, 2 seeds)    27.261 0.862  0.152           NaN       NaN         NaN        NaN         NaN        NaN      NaN
+                        video_s0    28.396 0.869  0.150        28.412    28.396      31.944  2619486.0         0.0    169.331    4.493
+                        video_s1    28.343 0.869  0.150        28.361    28.343      31.992  2619486.0         0.0    155.992    4.485
+
+PSNR by altitude
+                           model   55m  110m  160m  200m  257m  350m  450m
+base 3DGS-MCMC (E14.01, 2 seeds) 26.55 26.33 25.72 27.20 29.38 29.82 26.50
+                        video_s0 27.47 30.10 26.46 27.73 29.14 30.42 26.72
+                        video_s1 27.37 30.14 26.20 27.96 29.34 30.09 26.53
+
+ZIP: /kaggle/working/4px_zeit_E15_04_video_results.zip | 6.1 MiB | SHA256 5566507bf4ef94fedb4d98cda8bdf710f2e63020a2fa0a4d4b6332ce86d6d801
+MODELS: /kaggle/working/4px_zeit_E15_04_video_models
+[183.5 min] E15.04 video CELL DONE

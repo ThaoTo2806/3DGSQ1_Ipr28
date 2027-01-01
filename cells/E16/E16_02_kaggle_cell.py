@@ -1,0 +1,671 @@
+# Cell E16.02 — SELF-CALIBRATED ROLLING SHUTTER: 3DGS-MCMC + affine colour, with a camera that moves while the photo is read out
+# GPU T4 x2 strongly preferred (one training per GPU) | validation images only, test images never opened
+# Two independent runs (two accounts in parallel):
+#   "refined"  control: poses and lens refined on the SfM observations, every row of a photo taken at the same moment
+#   "readout"  tested: same refinement plus ONE readout time for the whole data set; row v is seen from where the drone was at (v/H - 0.5) x readout time.
+#              No inertial sensor: the velocity comes from the neighbouring poses, 1 s apart (as for the line sensors of satellites).
+ARM = "readout"      # "readout" or "refined"
+# New session: R0.01, R0.02b, R0.03b, R0.03, DATA.01 first. Internet: On. The only Kaggle input is 4px-zeit-images.
+# Safe to rerun in the same session: finished trainings are skipped.
+#
+# The calibration was solved offline on 40,000 scene points; as in the original SfM, validation photos took part in it for their own pose. No pixel value was used.
+# Rules fixed before the run (validation, PSNR on the original photos, per-view mean over seeds 0 and 1, block interval):
+#   1. "modelling the readout improves the renderings" only if readout - refined is above 0 with an interval above 0.
+#   2. "the calibration beats the best result so far" only if readout - affine (E15.04) is above 0 with an interval above 0.
+#   Also reported: the same without 110 m, each altitude (450 m has the largest predicted effect), SSIM and LPIPS. No other rule will be added afterwards.
+import hashlib, io, json, os, re, shutil, subprocess, sys, threading, time, urllib.request, zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from queue import Queue
+import numpy as np
+import pandas as pd
+import torch
+from PIL import Image
+from plyfile import PlyData, PlyElement
+
+
+METHOD, T0 = "mcmc", time.time()
+if ARM not in ("readout", "refined"):
+    raise ValueError(ARM)
+WORK, TMP, DATA = Path("/kaggle/working"), Path("/tmp/e9_01"), Path("/tmp/e16_02")
+REPO = WORK / "3DGSQ1_Ipr28"
+OUT = WORK / f"3dgs_research/4px_zeit/E16/E16_02_{ARM}"
+MODELS = WORK / f"4px_zeit_E16_02_{ARM}_models"
+for p in (OUT, MODELS, TMP, DATA):
+    p.mkdir(parents=True, exist_ok=True)
+DEV, W, H, ITERS, N_POINTS = "cuda", 1600, 900, 30000, 1398805
+SMOKE = {"iterations": 900, "densify_until_iter": 650}
+SEEDS = [0, 1]                                             # seed 0 is the unmodified official run
+# title, repository, commit, folder of train.py, extensions to build, rasterizer module
+SOURCE = {"kerbl": ("Kerbl 3DGS", "", "installed by R0.01-R0.03", "", [], "diff_gaussian_rasterization"),
+          "mcmc": ("3DGS-MCMC", "https://github.com/ubc-vision/3dgs-mcmc.git", "7b4fc9f76a1c7b775f69603cb96e70f80c7e6d13",
+                   ".", ["diff-gaussian-rasterization"], "diff_gaussian_rasterization"),
+          "fast": ("FastGS", "https://github.com/fastgs/FastGS.git", "44e02a5c1d5e9ed64d2ecd4af1cbba14ac92150f",
+                   ".", ["diff-gaussian-rasterization_fastgs", "fused-ssim"], "diff_gaussian_rasterization_fastgs")}[METHOD]
+# Options of each variant, from the repositories. Everything not listed keeps the official default.
+VARIANTS = {"kerbl": {"kerbl": ["--disable_viewer"]},
+            "mcmc": {"mcmc": ["--cap_max", 2619486, "--init_type", "sfm"]},                                           # Kerbl seed 0 count
+            "fast": {"fast": ["--densification_interval", 500, "--checkpoint_iterations", -1],                        # train_base.sh
+                     "fastbig": ["--densification_interval", 100, "--highfeature_lr", 0.02, "--loss_thresh", 0.06,    # train_big.sh, "garden":
+                                 "--grad_abs_thresh", 0.0003, "--checkpoint_iterations", -1]}}[METHOD]                # its setting with most Gaussians
+VARIANTS = {ARM: VARIANTS["mcmc"]}
+METHODS, ROUNDS = [f"{v}_s{s}" for v in VARIANTS for s in SEEDS], 20
+CODE, LIB = REPO if METHOD == "kerbl" else DATA / "code" / SOURCE[3], DATA / "lib"
+GROUPS = ["55m", "110m", "160m", "200m", "257m", "350m", "450m"]
+
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while b := f.read(1 << 24):
+            h.update(b)
+    return h.hexdigest()
+
+def say(msg):
+    print(f"[{(time.time() - T0) / 60:5.1f} min] {msg}", flush=True)
+
+# ---------------------------------------------------------------- 1. inputs
+if DEV == "cuda" and not torch.cuda.is_available():
+    raise RuntimeError("Enable the GPU T4 accelerator.")
+for i in range(torch.cuda.device_count()):
+    free = torch.cuda.mem_get_info(i)[0] / 2**30
+    if free < 14:
+        raise RuntimeError(f"GPU {i} has only {free:.1f} GB free. Restart the kernel (files are kept), then run only this cell.")
+if not (REPO / "gaussian_renderer/__init__.py").is_file():
+    raise RuntimeError("Run R0.01, R0.02b, R0.03b and R0.03 first.")
+subprocess.run([sys.executable, "-c", "import torch, simple_knn._C, cv2, matplotlib"], check=True)
+for folder in (WORK, DATA):
+    if shutil.disk_usage(folder).free < 8 * 2**30:
+        raise RuntimeError(f"Need 8 GB free in {folder}.")
+
+cache = WORK / "3dgs_research_cache"; cache.mkdir(exist_ok=True)
+e2 = cache / "4px_zeit_E2_results_v1.zip"
+E2_SHA = "7b72550f020059da12afbf37f62bdf6da7ac682e7b29ce8bfc641a5d27b5f80f"
+if not e2.is_file() or sha(e2) != E2_SHA:
+    urllib.request.urlretrieve("https://raw.githubusercontent.com/ThaoTo2806/3DGSQ1_Ipr28/"
+                               "9eeb9a6/cells/4px_zeit_E2_results_v1.zip", e2)
+if sha(e2) != E2_SHA:
+    raise RuntimeError("E2 ZIP SHA256 mismatch")
+with zipfile.ZipFile(e2) as z:
+    name = next(m for m in z.namelist() if m.endswith("/E2_01a_train_val_poses.csv"))
+    poses = pd.read_csv(io.BytesIO(z.read(name)))
+poses["split"] = poses["split"].astype(str).str.lower().replace({"validation": "val", "training": "train"})
+if poses["split"].value_counts().to_dict() != {"train": 519, "val": 75}:
+    raise RuntimeError("Pose table must hold 519 train and 75 val views only")
+poses["frame"] = poses["image"].str.extract(r"_(\d+)\.")[0].astype(int)
+poses.to_csv(TMP / "poses.csv", index=False)
+
+data_zip = WORK / "3dgs_data/4px_zeit_drive.zip"
+if not data_zip.is_file():
+    data_zip.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import gdown
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gdown"], check=True)
+        import gdown
+    part = str(data_zip) + ".part"
+    if gdown.download(id="1DX6raBnOQDOKqziHHQSeZyh9r7_j2Ch1", output=part, quiet=True) is None:
+        raise RuntimeError("Drive download failed")
+    Path(part).rename(data_zip)
+
+gt_file, gt_done = TMP / "gt_uint8.npy", TMP / "gt.done"
+def split_rows(rows, job):
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(job, np.array_split(np.asarray(rows), 4)))
+if not gt_done.is_file():
+    gt = np.lib.format.open_memmap(gt_file, mode="w+", dtype=np.uint8, shape=(len(poses), H, W, 3))
+    def load(rows):
+        with zipfile.ZipFile(data_zip) as z:
+            for k in rows:
+                raw = io.BytesIO(z.read("images/" + poses["image"].iloc[k]))
+                gt[k] = np.array(Image.open(raw).convert("RGB").resize((W, H)))
+    split_rows(range(len(poses)), load)
+    gt.flush(); del gt
+    gt_done.write_text("ok")
+say(f"{len(poses)} train/val images ready")
+
+# ---------------------------------------------------------------- 1b. refined calibration
+import base64
+# lens: f, cx, cy in pixels of the 4K photo, k1, k2, p1, p2 | readout time in seconds | pose of each image (quaternion, translation)
+CALIB = {
+    "refined": ([3286.112886720282, 1915.8636923444726, 1082.5747429730013, -0.017744649092068163, 0.05346487135997383, -0.00022169172207983813, -0.0014012942173225059], 0.0,
+        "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"),
+    "readout": ([3286.4294254032006, 1928.3067346821385, 1081.920205313079, -0.017373413022586243, 0.05296555402185037, -0.00021143290121398563, -2.8942950656098613e-05], 0.02940540518556435,
+        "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"),
+}[ARM]
+NAMES_SHA = "2b60b8bef0f3a9e7a73c13f10186e9fc846da4e1a36755fbd4a17f42acfccd65"
+if hashlib.sha256("\n".join(poses["image"]).encode()).hexdigest() != NAMES_SHA:
+    raise RuntimeError("The order of the images does not match the calibration")
+cal_pose = np.frombuffer(base64.b64decode(CALIB[2]), "<f4").reshape(-1, 7).astype(float)
+cal_pose[:, :4] /= np.linalg.norm(cal_pose[:, :4], axis=1, keepdims=True)
+def rotations(q):
+    a, x, y, z = q.T
+    return np.stack([1-2*(y*y+z*z), 2*(x*y-a*z), 2*(x*z+a*y), 2*(x*y+a*z), 1-2*(x*x+z*z), 2*(y*z-a*x), 2*(x*z-a*y), 2*(y*z+a*x), 1-2*(x*x+y*y)], 1).reshape(-1, 3, 3)
+ROT = rotations(cal_pose[:, :4]); CEN = -np.einsum("nji,nj->ni", ROT, cal_pose[:, 4:])
+old = poses[["qw", "qx", "qy", "qz"]].to_numpy(float); old = rotations(old / np.linalg.norm(old, axis=1, keepdims=True))
+change = np.linalg.norm(CEN + np.einsum("nji,nj->ni", old, poses[["tx", "ty", "tz"]].to_numpy(float)), axis=1)
+say(f"camera positions moved by {np.median(change):.4f} (median), {change.max():.4f} (largest) scene units")
+if change.max() > 0.5:
+    raise RuntimeError("The refined poses do not match the scene")
+poses[["qw", "qx", "qy", "qz", "tx", "ty", "tz"]] = cal_pose
+poses.to_csv(TMP / f"poses_{ARM}.csv", index=False)
+# velocity (camera frame, scene units per second) and turning rate (rad per second) from the neighbouring photos of the same video
+at = {(g, f): i for i, (g, f) in enumerate(zip(poses["group"], poses["frame"]))}
+MOTION = {}
+for i, (g, f) in enumerate(zip(poses["group"], poses["frame"])):
+    a, b = at.get((g, f - 1), i), at.get((g, f + 1), i); dt = int(poses["frame"].iloc[b] - poses["frame"].iloc[a])
+    if not dt:
+        raise RuntimeError(f"{poses['image'].iloc[i]} has no neighbour")
+    D = ROT[b] @ ROT[a].T
+    MOTION[Path(poses["image"].iloc[i]).stem] = [*(ROT[i] @ (CEN[b] - CEN[a]) / dt), *(np.array([D[2, 1] - D[1, 2], D[0, 2] - D[2, 0], D[1, 0] - D[0, 1]]) / 2 / dt)]
+LENS = {**dict(zip(("f", "cx", "cy", "k1", "k2", "p1", "p2"), CALIB[0])), "readout_s": CALIB[1]}
+LENS["f"] /= 3840; LENS["cx"] /= 3840; LENS["cy"] /= 2160                    # f and cx as fractions of the width, cy of the height
+(OUT / "distortion.json").write_text(json.dumps(LENS, indent=2)); (OUT / "motion.json").write_text(json.dumps(MOTION))
+say(f"lens and readout: {LENS}")
+und_file, und_done = DATA / "undistorted_uint8.npy", DATA / "undistorted.done"
+if not und_done.is_file():                                     # undistorted once, at 4K, then reduced exactly like the original photos
+    import cv2
+    cv2.setNumThreads(1)
+    ug = np.lib.format.open_memmap(und_file, mode="w+", dtype=np.uint8, shape=(len(poses), H, W, 3))
+    def undistort(rows):
+        size = mx = my = None
+        with zipfile.ZipFile(data_zip) as z:
+            for k in rows:
+                a = np.asarray(Image.open(io.BytesIO(z.read("images/" + poses["image"].iloc[k]))).convert("RGB")); h, w = a.shape[:2]
+                if size != (w, h):
+                    size = (w, h); f, cx, cy = LENS["f"] * w, LENS["cx"] * w, LENS["cy"] * h
+                    x, y = np.meshgrid((np.arange(w) + 0.5 - cx) / f, (np.arange(h) + 0.5 - cy) / f); q = x * x + y * y; s = 1 + LENS["k1"] * q + LENS["k2"] * q * q
+                    xd, yd = x * s + 2 * LENS["p1"] * x * y + LENS["p2"] * (q + 2 * x * x), y * s + LENS["p1"] * (q + 2 * y * y) + 2 * LENS["p2"] * x * y
+                    mx, my = (xd * f + cx - 0.5).astype(np.float32), (yd * f + cy - 0.5).astype(np.float32)
+                ug[k] = np.array(Image.fromarray(cv2.remap(a, mx, my, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)).resize((W, H)))
+    split_rows(range(len(poses)), undistort)
+    ug.flush(); del ug
+    und_done.write_text("ok")
+say("photos undistorted")
+
+# ---------------------------------------------------------------- 2. COLMAP scenes: full (519 images)
+# Images are lossless PNGs of the undistorted photos at 1600x900.
+# Reason: both old loaders keep every decoded 4K image in RAM (about 13 GB per process).
+train_rows = np.flatnonzero(poses["split"] == "train")
+SCENES = {"full": train_rows}
+if not (DATA / "scenes.done").is_file():
+    (DATA / "images").mkdir(exist_ok=True)
+    gt = np.load(und_file, mmap_mode="r")
+    def write(rows):
+        for k in rows:
+            Image.fromarray(np.array(gt[k])).save(DATA / "images" / (Path(poses["image"].iloc[k]).stem + ".png"), compress_level=1)
+    split_rows(train_rows, write)
+    with zipfile.ZipFile(data_zip) as z:
+        member = {m.lower().replace("\\", "/"): m for m in z.namelist()}
+        cams, pts = {}, []
+        for line in io.TextIOWrapper(z.open(member["sparse/cameras.txt"]), "utf-8-sig"):
+            f = line.split()
+            if not f or f[0].startswith("#"):
+                continue
+            p = f[4:] if f[1] == "PINHOLE" else [f[4], *f[4:]]        # SIMPLE_PINHOLE: fx = fy = f
+            if f[1] not in ("PINHOLE", "SIMPLE_PINHOLE") or len(p) != 4:
+                raise RuntimeError(f"Unexpected camera line: {line[:80]}")
+            wide, high = int(f[2]), int(f[3])
+            cams[int(f[0])] = " ".join(map(str, [f[0], "PINHOLE", wide, high, LENS["f"] * wide, LENS["f"] * wide, LENS["cx"] * wide, LENS["cy"] * high]))
+        for line in io.TextIOWrapper(z.open(member["sparse/points3d.txt"]), "utf-8-sig"):
+            f = line.split(None, 7)
+            if f and not f[0].startswith("#"):
+                pts.append(f[1:7])
+    if len(pts) != N_POINTS:
+        raise RuntimeError(f"Expected {N_POINTS:,} initial points, found {len(pts):,}")
+    a = np.array(pts, dtype=np.float64); del pts
+    v = np.zeros(len(a), dtype=[(n, "f4") for n in ("x", "y", "z", "nx", "ny", "nz")] + [(n, "u1") for n in ("red", "green", "blue")])
+    for i, n in enumerate(("x", "y", "z", "red", "green", "blue")):
+        v[n] = a[:, i]
+    for s, rows in SCENES.items():
+        sparse = DATA / s / "sparse/0"; sparse.mkdir(parents=True, exist_ok=True)
+        link = DATA / s / "images"
+        if not link.exists():
+            link.symlink_to(DATA / "images")
+        t = poses.iloc[rows]
+        with open(sparse / "images.txt", "w") as g:
+            for r in t[["image_id", "qw", "qx", "qy", "qz", "tx", "ty", "tz", "camera_id", "image"]].itertuples(index=False):
+                g.write(" ".join(str(c) for c in r[:-1]) + f" {Path(r[-1]).stem}.png\n\n")     # empty observation line: not used
+        (sparse / "cameras.txt").write_text("\n".join(cams[int(c)] for c in sorted(set(t["camera_id"]))) + "\n")
+        PlyData([PlyElement.describe(v, "vertex")]).write(str(sparse / "points3D.ply"))
+    used = {tuple(cams[int(i)].split()[2:]) for i in poses["camera_id"]}
+    if len(used) != 1:
+        raise RuntimeError(f"Expected one camera for all views, found {len(used)}")
+    cw, ch, _, _, cx, cy = map(float, used.pop())
+    (DATA / "pp.json").write_text(json.dumps([2 * cx / cw - 1, 2 * cy / ch - 1]))        # offset in normalised image coordinates
+    (DATA / "scenes.done").write_text("ok")
+PP = json.loads((DATA / "pp.json").read_text())
+if not 0 < max(map(abs, PP)) < 0.02:
+    raise RuntimeError(f"Unexpected principal point offset {PP}")
+say(f"principal point offset at {W}x{H}: ({PP[0] * W / 2:.3f}, {PP[1] * H / 2:.3f}) px, now used in training and evaluation")
+say(f"scene ready: {len(train_rows)} training images, {N_POINTS:,} initial points")
+
+# ---------------------------------------------------------------- 3. official code, one private rasterizer per method
+def prepare():
+    """Clone the pinned commit and build its extensions into their own folder; the installed Kerbl ones are not touched."""
+    title, url, commit, _, packages, module = SOURCE
+    root = DATA / "code"
+    if not (DATA / "built").is_file():
+        shutil.rmtree(root, ignore_errors=True); shutil.rmtree(LIB, ignore_errors=True)
+        subprocess.run(["git", "clone", "-q", url, str(root)], check=True)
+        subprocess.run(["git", "-C", str(root), "checkout", "-q", commit], check=True)
+        if METHOD == "mcmc":                                          # its rasterizer is a git submodule
+            subprocess.run(["git", "-C", str(root), "submodule", "update", "-q", "--init", "--recursive", "submodules/diff-gaussian-rasterization"], check=True)
+        from torch.utils.cpp_extension import CUDA_HOME
+        gpu = torch.cuda.get_device_properties(0)
+        env = dict(os.environ, CUDA_HOME=str(CUDA_HOME), MAX_JOBS="4", TORCH_CUDA_ARCH_LIST=f"{gpu.major}.{gpu.minor}")
+        for package in packages:
+            src = CODE / "submodules" / package
+            header = src / "cuda_rasterizer/rasterizer_impl.h"
+            if header.is_file() and "<cstdint>" not in header.read_text():             # same compiler fix as R0.03b
+                header.write_text(header.read_text().replace("#include <vector>", "#include <vector>\n#include <cstdint>", 1))
+            forward = src / "cuda_rasterizer/forward.cu"
+            if forward.is_file() and "cub::Max()" in forward.read_text():              # FastGS: cub::Max is gone from the newer CUDA headers; same operation
+                forward.write_text(forward.read_text().replace("cub::Max()", "MaxU32()").replace("#include <cub/cub.cuh>",
+                    "#include <cub/cub.cuh>\n#include <cstdint>\nstruct MaxU32 { __host__ __device__ uint32_t operator()(uint32_t a, uint32_t b) const { return a > b ? a : b; } };", 1))
+            build_log = OUT / f"build_{package}.log"
+            with open(build_log, "w") as log:
+                code_ = subprocess.run([sys.executable, "-m", "pip", "install", "-v", "--no-build-isolation", "--no-deps", "--no-cache-dir",
+                                        "--target", str(LIB), str(src)], env=env, stdout=log, stderr=subprocess.STDOUT).returncode
+            if code_:
+                lines = build_log.read_text(errors="replace").splitlines()
+                raise RuntimeError(f"{title}: {package} failed to build\n" + "\n".join([l for l in lines if "error" in l.lower()][:12] or lines[-30:]))
+    names = [module] + (["fused_ssim"] if "fused-ssim" in packages else [])
+    probe = f"import sys, importlib; sys.path.insert(0, {str(LIB)!r}); import torch\nfor n in {names!r}:\n    f = importlib.import_module(n).__file__; assert f.startswith({str(LIB)!r}), f"
+    subprocess.run([sys.executable, "-c", probe], check=True)
+    head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    if head != commit:
+        raise RuntimeError(f"{title}: unexpected commit {head}")
+    (DATA / "built").write_text("ok")
+    say(f"{title}: commit {commit[:7]}, extensions built")
+if METHOD != "kerbl":                                                    # Kerbl: repository and extensions of R0.01-R0.03
+    prepare()
+
+TRAINER = r'''
+# Runs the official train.py. Changes to the cameras: the principal point, and Gaussian centres shifted by the motion during the readout. Training images are kept as uint8 (same values: uint8 / 255) to save RAM.
+import json, math, os, random, runpy, sys, types
+code, lib, report, seed = sys.argv[1:5]
+seed = int(seed)
+sys.path[:0] = [lib, code]
+import numpy as np
+import torch
+try:
+    import websockets                              # FastGS imports it for its viewer, which is off
+except ImportError:
+    sys.modules["websockets"] = types.ModuleType("websockets")
+import scene
+import utils.camera_utils as cu
+GPU = "cuda" if torch.cuda.is_available() else "cpu"
+
+PP, ARM, LEVEL = json.loads(os.environ["PP_NDC"]), os.environ["ARM"], json.loads(os.environ["LEVELS"])
+class LeanCamera(cu.Camera):
+    ready, count = False, 0
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        if getattr(self, "alpha_mask", None) is not None:              # all ones here; one value is enough
+            if not bool((self.alpha_mask == 1).all()):
+                raise RuntimeError("Unexpected alpha channel")
+            self.alpha_mask = torch.ones(1, 1, 1)
+        P = self.projection_matrix.clone()                             # stored transposed
+        P[2, 0] += PP[0]; P[2, 1] += PP[1]
+        self.projection_matrix, self.full_proj_transform = P, self.world_view_transform @ P
+        LeanCamera.count += 1
+        self.ready = True
+    @property
+    def original_image(self):
+        x = self._bytes.to(GPU if self.ready else "cpu").float() / 255.0
+        return x * math.exp(-LEVEL[self.image_name]) if ARM == "meter" and self.ready else x
+    @original_image.setter
+    def original_image(self, x):
+        self._bytes = (x * 255).round().byte().cpu()
+
+cu.Camera = LeanCamera
+if seed:                           # the official scripts always seed with 0
+    import utils.general_utils as gu
+    official = gu.safe_state
+    def safe_state(silent):
+        official(silent)
+        random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
+    gu.safe_state = safe_state
+
+MOTION, CAM = json.load(open(os.environ["MOTION_FILE"])), json.loads(os.environ["CAM"])
+class Moved:
+    """The Gaussians as camera `name` meets them: each centre is shifted by the drone motion at the moment its image row is read."""
+    def __init__(self, pc, view, name, W, H):
+        self._pc = pc
+        with torch.no_grad():
+            m = torch.tensor(MOTION[name], dtype=torch.float32, device=view.device); R, x = view[:3, :3], pc.get_xyz
+            X = x @ R + view[3, :3]; D = torch.cross(m[None, 3:].expand_as(X), X, dim=1) - m[:3]; t = torch.zeros_like(X[:, :1])
+            for _ in range(3):
+                Y = X + D * t; row = CAM["f"] * W * Y[:, 1:2] / Y[:, 2:].clamp_min(0.01) / H + CAM["cy"] - 0.5
+                t = CAM["readout_s"] * row.clamp(-0.6, 0.6)
+            self._shift = (D * t) @ R.T
+    @property
+    def get_xyz(self):
+        return self._pc.get_xyz + self._shift
+    def __getattr__(self, n):
+        return getattr(self._pc, n)
+EXPO, last = {}, {"n": 0, "opt": None}
+if ARM != "meter":                   # learned brightness: applied to the training render, stepped with its own Adam after every backward pass
+    import gaussian_renderer
+    official_render, total = gaussian_renderer.render, int(sys.argv[sys.argv.index("--iterations") + 1])
+    def render(cam, *a, **k):
+        out = official_render(cam, Moved(a[0], cam.world_view_transform, cam.image_name, cam.image_width, cam.image_height), *a[1:], **k)
+        if not torch.is_grad_enabled():
+            return out
+        if last["opt"] is not None:                                    # gradient of the previous iteration
+            last["opt"].step(); last["opt"].zero_grad(set_to_none=True)
+        last["n"] += 1
+        key = cam.image_name if ARM == "affine" else cam.image_name.split("_")[0]
+        if key not in EXPO:
+            EXPO[key] = torch.nn.Parameter(torch.eye(3, 4, device=GPU) if ARM == "affine" else torch.zeros(3, device=GPU))
+            if last["opt"] is None:
+                last["opt"] = torch.optim.Adam([EXPO[key]], lr=0.01)
+            else:
+                last["opt"].add_param_group({"params": [EXPO[key]]})
+        for g in last["opt"].param_groups:
+            g["lr"] = 0.01 * 0.1 ** min(1.0, last["n"] / total)
+        img, e = out["render"], EXPO[key]
+        img = torch.einsum("ij,jhw->ihw", e[:, :3], img) + e[:, 3, None, None] if ARM == "affine" else img * e.exp()[:, None, None]
+        return {**out, "render": img}
+    gaussian_renderer.render = render
+sys.argv = [code + "/train.py"] + sys.argv[5:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+if not LeanCamera.count:
+    raise RuntimeError("The corrected cameras were not used")
+if ARM != "meter" and not EXPO:
+    raise RuntimeError("The learned brightness was not used")
+open(report, "w").write(json.dumps({"peak_GB": torch.cuda.max_memory_allocated() / 2**30 if GPU == "cuda" else 0,
+                                     "corrected_cameras": LeanCamera.count, "expo": {k: v.detach().cpu().tolist() for k, v in EXPO.items()}, "pp_ndc": PP}))
+'''
+RENDERER = r'''
+# Renders validation views (and 1/9 of the training views) with the official renderer of the method; float32, not clamped.
+import json, os, sys
+from types import SimpleNamespace
+code, lib, method, ply, poses_csv, out, n_max, W, H = sys.argv[1:]
+sys.path[:0] = [lib, code]
+import numpy as np
+import pandas as pd
+import torch
+import scene
+from scene.gaussian_model import GaussianModel
+import gaussian_renderer
+from utils.graphics_utils import focal2fov, getProjectionMatrix, getWorld2View2
+W, H = int(W), int(H)
+DEV = "cuda" if torch.cuda.is_available() else "cpu"
+FX = json.loads(os.environ["CAM"])["f"] * W
+poses = pd.read_csv(poses_csv)
+rows = np.concatenate([np.flatnonzero(poses["split"] == "val"), np.flatnonzero(poses["split"] == "train")[::9]])[:int(n_max)]
+model = GaussianModel(3)
+model.load_ply(ply)
+model.active_sh_degree = 3
+fovx, fovy = focal2fov(FX, W), focal2fov(FX, H)
+proj = getProjectionMatrix(znear=0.01, zfar=100.0, fovX=fovx, fovY=fovy).transpose(0, 1).to(DEV)
+PP = json.loads(os.environ["PP_NDC"])
+proj[2, 0] += PP[0]; proj[2, 1] += PP[1]
+p = torch.tensor([1.5, -0.7, 4.0, 1.0], device=DEV) @ proj           # check: a point lands at f * X / Z + principal point
+want = (FX * 1.5 / 4 + W / 2 * (1 + PP[0]), FX * -0.7 / 4 + H / 2 * (1 + PP[1]))
+got = ((p[0] / p[3] + 1) * W / 2, (p[1] / p[3] + 1) * H / 2)
+if max(abs(float(g) - w) for g, w in zip(got, want)) > 0.01:
+    raise RuntimeError(f"Projection check failed: {got} instead of {want}")
+render = gaussian_renderer.render_fastgs if method == "fast" else gaussian_renderer.render
+pipe = SimpleNamespace(debug=False, antialiasing=False, compute_cov3D_python=False, convert_SHs_python=False)
+extra = {"mult": 0.5} if method == "fast" else {}         # official rendering default
+bg = torch.zeros(3, device=DEV)
+ARM, LEVEL, expo = os.environ["ARM"], json.loads(os.environ["LEVELS"]), json.load(open(out + "_report.json"))["expo"]
+stem = [n.rsplit(".", 1)[0] for n in poses["image"]]
+def brightness(k):
+    """3x4 colour matrix of view k. A validation view uses its video or its neighbours in flight time, never its own photo."""
+    g, M = poses["group"].iloc[k], np.eye(3, 4)
+    if ARM == "meter":
+        return M * np.exp(LEVEL[stem[k]])
+    if ARM == "video":
+        M[:, :3] = np.diag(np.exp(expo[g])) if g in expo else M[:, :3]
+        return M
+    if stem[k] in expo:
+        return np.array(expo[stem[k]])
+    f, t = poses["frame"].iloc[k], poses[(poses["split"] == "train") & (poses["group"] == g)].sort_values("frame")
+    t = [(q, np.array(expo[n.rsplit(".", 1)[0]])) for q, n in zip(t["frame"], t["image"]) if n.rsplit(".", 1)[0] in expo]
+    lo, hi = [q for q in t if q[0] < f][-1:], [q for q in t if q[0] > f][:1]
+    if lo and hi:
+        s = (f - lo[0][0]) / (hi[0][0] - lo[0][0]); return (1 - s) * lo[0][1] + s * hi[0][1]
+    return (lo or hi or [(0, M)])[0][1]
+MOTION, CAM = json.load(open(os.environ["MOTION_FILE"])), json.loads(os.environ["CAM"])
+class Moved:
+    """The Gaussians as camera `name` meets them: each centre is shifted by the drone motion at the moment its image row is read."""
+    def __init__(self, pc, view, name, W, H):
+        self._pc = pc
+        with torch.no_grad():
+            m = torch.tensor(MOTION[name], dtype=torch.float32, device=view.device); R, x = view[:3, :3], pc.get_xyz
+            X = x @ R + view[3, :3]; D = torch.cross(m[None, 3:].expand_as(X), X, dim=1) - m[:3]; t = torch.zeros_like(X[:, :1])
+            for _ in range(3):
+                Y = X + D * t; row = CAM["f"] * W * Y[:, 1:2] / Y[:, 2:].clamp_min(0.01) / H + CAM["cy"] - 0.5
+                t = CAM["readout_s"] * row.clamp(-0.6, 0.6)
+            self._shift = (D * t) @ R.T
+    @property
+    def get_xyz(self):
+        return self._pc.get_xyz + self._shift
+    def __getattr__(self, n):
+        return getattr(self._pc, n)
+images = np.lib.format.open_memmap(out + ".npy", mode="w+", dtype=np.float32, shape=(len(rows), 3, H, W))
+with torch.no_grad():
+    for i, k in enumerate(rows):
+        r = poses.iloc[k]
+        q = np.array([r.qw, r.qx, r.qy, r.qz], float); w, x, y, z = q / np.linalg.norm(q)
+        R = np.array([[1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y)], [2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x)], [2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)]])
+        view = torch.tensor(getWorld2View2(R.T, np.array([r.tx, r.ty, r.tz], float))).transpose(0, 1).to(DEV)
+        cam = SimpleNamespace(FoVx=fovx, FoVy=fovy, image_width=W, image_height=H, world_view_transform=view,
+                              full_proj_transform=view @ proj, camera_center=view.inverse()[3, :3])
+        img, M = render(cam, Moved(model, view, stem[k], W, H), pipe, bg, **extra)["render"], torch.tensor(brightness(k), dtype=torch.float32, device=DEV)
+        images[i] = (torch.einsum("ij,jhw->ihw", M[:, :3], img) + M[:, 3, None, None]).cpu().numpy()
+images.flush()
+alpha = model.get_opacity[:, 0]
+open(out + ".json", "w").write(json.dumps({"rows": rows.tolist(), "gaussians": len(alpha), "alpha_below_0.005": int((alpha < 0.005).sum())}))
+'''
+SCORER = r'''
+# Same metric code as the other experiments (Kerbl SSIM and LPIPS-VGG). The render is clamped to [0, 1] for every method,
+# as the Kerbl renderer does by itself; PSNR_raw is the value without clamping.
+import json, sys
+repo, method, renders, poses_csv, gt_file, und_file, lens_file, out, dev = sys.argv[1:]
+sys.path.insert(0, repo)
+import numpy as np
+import pandas as pd
+import torch
+from PIL import Image
+from utils.loss_utils import ssim
+from lpipsPyTorch.modules.lpips import LPIPS
+poses, info = pd.read_csv(poses_csv), json.load(open(renders + ".json"))
+imgs, GT = np.load(renders + ".npy", mmap_mode="r"), np.load(gt_file, mmap_mode="r")
+UND, L = np.load(und_file, mmap_mode="r"), json.load(open(lens_file))
+import cv2
+H, W = GT.shape[1:3]; f, cx, cy = L["f"] * W, L["cx"] * W, L["cy"] * H
+xd, yd = np.meshgrid((np.arange(W) + 0.5 - cx) / f, (np.arange(H) + 0.5 - cy) / f); x, y = xd, yd
+for _ in range(20):                                            # pinhole position seen by each pixel of the original photo
+    q = x * x + y * y; s = 1 + L["k1"] * q + L["k2"] * q * q
+    x, y = (xd - 2 * L["p1"] * x * y - L["p2"] * (q + 2 * x * x)) / s, (yd - L["p1"] * (q + 2 * y * y) - 2 * L["p2"] * x * y) / s
+mx, my = (x * f + cx - 0.5).astype(np.float32), (y * f + cy - 0.5).astype(np.float32)
+lpips, rows, shown = LPIPS("vgg", "0.1").to(dev).eval(), [], set()
+with torch.no_grad():
+    for i, k in enumerate(info["rows"]):
+        p = poses.iloc[k]
+        plain = np.array(imgs[i]).transpose(1, 2, 0)
+        raw = torch.from_numpy(cv2.remap(plain, mx, my, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).transpose(2, 0, 1).copy()).to(dev)
+        img = raw.clamp(0, 1)
+        ref = torch.from_numpy(np.array(GT[k])).to(dev).permute(2, 0, 1).float() / 255
+        r = {"arm": method, "image": p["image"], "group": p["group"], "frame": p["frame"], "split": p["split"],
+             "PSNR": (-10 * torch.log10(torch.mean((img - ref) ** 2))).item(),
+             "PSNR_pinhole": float(-10 * np.log10(np.mean((np.clip(plain, 0, 1) - np.asarray(UND[k], np.float32) / 255) ** 2))),
+             "PSNR_raw": (-10 * torch.log10(torch.mean((raw - ref) ** 2))).item()}
+        if p["split"] == "val":
+            r["SSIM"], r["LPIPS"] = ssim(img, ref).item(), lpips(img[None], ref[None]).item()
+            if p["group"] not in shown:
+                shown.add(p["group"])
+                jpg = (img * 255).byte().permute(1, 2, 0).cpu().numpy()
+                Image.fromarray(jpg).save(f"{out}_{p['group']}.jpg", quality=92)
+        rows.append(r)
+d = pd.DataFrame(rows)
+if not np.isfinite(d["PSNR"]).all():
+    raise RuntimeError("Non-finite PSNR")
+d.to_csv(out + "_per_view.csv", index=False)
+'''
+script = {}
+for n, text in (("trainer", TRAINER), ("renderer", RENDERER), ("scorer", SCORER)):
+    script[n] = DATA / f"e16_02_{n}.py"
+    script[n].write_text(text, encoding="utf-8"); shutil.copy(script[n], OUT)
+
+# ---------------------------------------------------------------- 4. run: smoke test, then 30,000 iterations; one method per GPU
+RUNNING, STOP = set(), threading.Event()
+def ply_of(m):
+    return MODELS / m / f"point_cloud/iteration_{ITERS}/point_cloud.ply"
+
+def run(tag, cmd, gpu, cwd, total=None):
+    """Run one process with a log file; print progress when total is given."""
+    if STOP.is_set():
+        raise RuntimeError("stopped")
+    log = OUT / f"{tag}.log"
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), PYTHONUNBUFFERED="1", OMP_NUM_THREADS="2", PP_NDC=json.dumps(PP), ARM="affine", LEVELS="{}", CAM=json.dumps(LENS), MOTION_FILE=str(OUT / "motion.json"),
+               PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
+    start, shown = time.time(), 0
+    with open(log, "w") as f:
+        proc = subprocess.Popen([sys.executable, *map(str, cmd)], cwd=cwd, stdout=f, stderr=subprocess.STDOUT, env=env)
+    RUNNING.add(proc)
+    while proc.poll() is None:
+        time.sleep(5)
+        if total:
+            text = log.read_text(errors="replace")[-4000:]
+            steps = re.findall(rf"(\d+)/{total} \[", text)
+            if steps and int(steps[-1]) // 2500 > shown:
+                it = int(steps[-1]); shown = it // 2500
+                loss = re.findall(r"(?<!Depth )Loss=([\d.]+)", text)
+                say(f"gpu{gpu} {tag}: iter {it}/{total}, loss {loss[-1] if loss else '?'}, "
+                    f"about {(time.time() - start) / it * (total - it) / 60:.0f} min left")
+    RUNNING.discard(proc)
+    if proc.returncode:
+        tail = "\n".join(log.read_text(errors="replace").replace("\r", "\n").splitlines()[-25:])
+        raise RuntimeError(f"{tag} failed (exit {proc.returncode}). Last log lines:\n{tail}")
+    return (time.time() - start) / 60
+
+def pipeline(m, gpu):
+    variant, seed = m.rsplit("_s", 1)
+    def train(tag, scene, model_dir, iters, *more):
+        shutil.rmtree(model_dir, ignore_errors=True)                   # leftovers of an interrupted run
+        return run(tag, [script["trainer"], CODE, LIB, DATA / f"{tag}_report.json", seed, "-s", DATA / scene, "-m", model_dir,
+                         "--iterations", iters, "--resolution", W, "--data_device", "cpu", "--sh_degree", 3, "--lambda_dssim", 0.2,
+                         "--save_iterations", iters, "--test_iterations", -1, *VARIANTS[variant], *more], gpu, CODE, iters)
+    def score(tag, ply, n_max, folder=OUT):
+        run(f"{tag}_render", [script["renderer"], CODE, LIB, METHOD, ply, TMP / f"poses_{ARM}.csv", DATA / tag, n_max, W, H], gpu, CODE)
+        run(f"{tag}_score", [script["scorer"], REPO, tag, DATA / tag, TMP / f"poses_{ARM}.csv", gt_file, und_file, OUT / "distortion.json", folder / tag, DEV], gpu, REPO)
+        (DATA / f"{tag}.npy").unlink()
+        info = json.loads((DATA / f"{tag}.json").read_text()); info.pop("rows")
+        return info
+    if (OUT / f"{m}_done.json").is_file() and ply_of(m).is_file():
+        say(f"{m}: already finished"); return
+    if not (OUT / f"{m}_trained.json").is_file() or not ply_of(m).is_file():
+        n, folder = SMOKE["iterations"], DATA / f"{m}_smoke_model"
+        t = train(f"{m}_smoke", "full", folder, n, "--densify_until_iter", SMOKE["densify_until_iter"])
+        score(f"{m}_smoke", folder / f"point_cloud/iteration_{n}/point_cloud.ply", 3, DATA)
+        shutil.rmtree(folder)
+        say(f"gpu{gpu} {m}: smoke test passed ({t:.1f} min); training on {len(train_rows)} images starts")
+        minutes = train(m, "full", MODELS / m, ITERS)
+        report = json.loads((DATA / f"{m}_report.json").read_text()); (OUT / f"{m}_brightness.json").write_text(json.dumps(report.pop("expo")))
+        (OUT / f"{m}_trained.json").write_text(json.dumps({"train_minutes": minutes, **report, "sha256": sha(ply_of(m)),
+                                                           "ply_MB": ply_of(m).stat().st_size / 2**20}))
+    say(f"gpu{gpu} {m}: training done, scoring")
+    info = {"method": SOURCE[0], "variant": variant, "seed": int(seed), "commit": SOURCE[2], "options": [str(o) for o in VARIANTS[variant]],
+            **score(m, ply_of(m), 9999), **json.loads((OUT / f"{m}_trained.json").read_text())}
+    for p in (MODELS / m).rglob("*.ply"):                              # keep only the trained model
+        if p != ply_of(m):
+            p.unlink()
+    (OUT / f"{m}_done.json").write_text(json.dumps(info, indent=2))
+    say(f"gpu{gpu} {m}: DONE")
+
+# Download the LPIPS weights once, before the trainings need them.
+subprocess.run([sys.executable, "-c", "from lpipsPyTorch.modules.lpips import LPIPS; LPIPS('vgg', '0.1')"], cwd=REPO, check=True)
+gpus = Queue()
+n_gpu = max(1, torch.cuda.device_count())
+for g in range(n_gpu):
+    gpus.put(g)
+if n_gpu < 2:
+    print("WARNING: one GPU only; expect about twice the time. If it does not fit in the session, set SEEDS to a single seed.")
+failed = {}
+def worker(m):
+    g = gpus.get()
+    try:
+        pipeline(m, g)
+    except Exception as e:
+        failed[m] = str(e)
+        print(f"\n{m} FAILED: {e}\n", flush=True)
+    finally:
+        gpus.put(g)
+threads = [threading.Thread(target=worker, args=(m,), daemon=True) for m in METHODS]
+try:
+    for t in threads:
+        t.start()
+    while any(t.is_alive() for t in threads):
+        time.sleep(1)
+except BaseException:                                                   # Stop button: do not leave trainings behind
+    STOP.set()
+    for proc in list(RUNNING):
+        proc.kill()
+    raise
+
+# ---------------------------------------------------------------- 5. table
+done = [m for m in METHODS if (OUT / f"{m}_done.json").is_file()]
+infos = {m: json.loads((OUT / f"{m}_done.json").read_text()) for m in done}
+# Reference: 3DGS-MCMC + affine colour of E15.04, mean of seeds 0 and 1 per validation photo
+BEST = {"110m_0041": (32.1586, 0.92608, 0.12109), "110m_0042": (31.9539, 0.92361, 0.12298), "110m_0043": (31.7995, 0.92187, 0.12152), "110m_0044": (31.6531, 0.92037, 0.12168),
+        "110m_0045": (31.6092, 0.92154, 0.12152), "110m_0046": (31.4628, 0.91953, 0.12550), "110m_0047": (31.4827, 0.91964, 0.12478), "110m_0048": (31.2669, 0.91884, 0.12439),
+        "110m_0049": (31.1257, 0.91765, 0.12523), "110m_0050": (30.7153, 0.91448, 0.12760), "110m_0051": (30.7904, 0.91583, 0.12619), "110m_0052": (30.7934, 0.91663, 0.12637),
+        "110m_0053": (30.7030, 0.91327, 0.12780), "110m_0054": (30.9014, 0.91374, 0.12659), "160m_0035": (28.6573, 0.85512, 0.16167), "160m_0036": (28.4166, 0.85342, 0.16306),
+        "160m_0037": (28.0990, 0.84921, 0.16467), "160m_0038": (27.9293, 0.84814, 0.16720), "160m_0039": (27.6598, 0.84390, 0.17135), "160m_0040": (27.2121, 0.83917, 0.17549),
+        "160m_0041": (26.7728, 0.83158, 0.17931), "160m_0042": (26.4509, 0.82917, 0.18010), "160m_0043": (25.9891, 0.82430, 0.18183), "160m_0044": (25.7030, 0.82101, 0.18458),
+        "160m_0045": (25.8768, 0.82157, 0.18442), "160m_0046": (26.1325, 0.82700, 0.18429), "160m_0047": (26.4844, 0.83465, 0.18164), "200m_0029": (27.5386, 0.85831, 0.15551),
+        "200m_0030": (27.3753, 0.85549, 0.15746), "200m_0031": (27.3381, 0.85334, 0.15459), "200m_0032": (27.2856, 0.85123, 0.15683), "200m_0033": (27.5441, 0.85461, 0.15410),
+        "200m_0034": (27.7679, 0.85615, 0.15350), "200m_0035": (28.0175, 0.85908, 0.14951), "200m_0036": (28.2715, 0.86180, 0.14792), "200m_0037": (28.4705, 0.86433, 0.14550),
+        "200m_0038": (28.6187, 0.86752, 0.14319), "257m_0039": (29.4377, 0.88568, 0.12292), "257m_0040": (29.3417, 0.88159, 0.12527), "257m_0041": (29.3717, 0.87928, 0.12769),
+        "257m_0042": (29.4280, 0.87901, 0.12754), "257m_0043": (29.4383, 0.87888, 0.12600), "257m_0044": (29.3728, 0.87983, 0.12736), "257m_0045": (29.3315, 0.87777, 0.12913),
+        "257m_0046": (29.5853, 0.88312, 0.12717), "257m_0047": (29.9058, 0.88643, 0.12364), "257m_0048": (29.7585, 0.88417, 0.12238), "350m_0039": (30.0906, 0.88388, 0.12042),
+        "350m_0040": (29.9812, 0.88177, 0.12352), "350m_0041": (29.7505, 0.87823, 0.12684), "350m_0042": (29.6818, 0.87730, 0.12847), "350m_0043": (29.5762, 0.87377, 0.13150),
+        "350m_0044": (29.6061, 0.87441, 0.13319), "350m_0045": (29.7033, 0.87453, 0.13437), "350m_0046": (29.8901, 0.87725, 0.13476), "350m_0047": (30.0214, 0.87817, 0.13577),
+        "350m_0048": (30.2160, 0.88111, 0.13466), "450m_0016": (26.8275, 0.78236, 0.16165), "450m_0017": (26.6890, 0.78854, 0.15833), "450m_0018": (26.5710, 0.78939, 0.15629),
+        "450m_0019": (26.6410, 0.80109, 0.15287), "55m_0075": (28.9649, 0.87303, 0.17153), "55m_0076": (28.4229, 0.86492, 0.17820), "55m_0077": (27.9378, 0.86331, 0.18036),
+        "55m_0078": (27.5450, 0.86284, 0.18101), "55m_0079": (27.2198, 0.86120, 0.18022), "55m_0080": (27.0240, 0.85999, 0.17896), "55m_0081": (26.9686, 0.86231, 0.17925),
+        "55m_0082": (26.8669, 0.86333, 0.17950), "55m_0083": (26.7903, 0.86662, 0.17713), "55m_0084": (27.0038, 0.86779, 0.17455), "55m_0085": (27.4500, 0.87056, 0.17508),
+        "55m_0086": (27.7822, 0.87394, 0.17112), "55m_0087": (28.1413, 0.87724, 0.16992), "55m_0088": (28.4508, 0.88080, 0.16778)}
+BEST = pd.DataFrame(BEST, index=["PSNR", "SSIM", "LPIPS"]).T
+rows = [{"model": "affine E15.04 (2 seeds)", "val_PSNR": BEST["PSNR"].mean(), "SSIM": BEST["SSIM"].mean(), "LPIPS": BEST["LPIPS"].mean(),
+         **BEST.groupby(BEST.index.str.split("_").str[0])["PSNR"].mean().reindex(GROUPS).to_dict()}]
+for m in done:
+    for tag in [m]:
+        d, i = pd.read_csv(OUT / f"{tag}_per_view.csv"), infos[m]
+        v = d[d["split"] == "val"]
+        if len(v) != 75:
+            raise RuntimeError(f"{tag}: expected 75 validation views, found {len(v)}")
+        rows.append({"model": tag, "val_PSNR": v["PSNR"].mean(), "SSIM": v["SSIM"].mean(), "LPIPS": v["LPIPS"].mean(), "PSNR_pinhole": v["PSNR_pinhole"].mean(), "PSNR_raw": v["PSNR_raw"].mean(),
+                     "train_PSNR": d.loc[d["split"] == "train", "PSNR"].mean(), "gaussians": i["gaussians"],
+                     "below_18dB": int((v["PSNR"] < 18).sum()), "train_min": i["train_minutes"], "peak_GB": i["peak_GB"],
+                     **v.groupby("group")["PSNR"].mean().reindex(GROUPS).to_dict()})
+table = pd.DataFrame(rows)
+table.to_csv(OUT / "E16_02_table.csv", index=False)
+(OUT / "E16_02_summary.json").write_text(json.dumps({"experiment": f"E16.02 rolling shutter, {ARM}", "runs": infos, "failed": failed,
+    "rule": "1: readout - refined; 2: readout - affine (E15.04); each above 0 with block interval above 0, per-view mean over seeds 0 and 1", "pp_ndc": PP, "lens": LENS,
+    "test_images_opened": 0, "changes": ["images stored as uint8 in RAM", "input PNGs already resized to 1600x900", "<cstdint> include if missing",
+    "random seed 1 for the second run", "cub::Max replaced by an equal function (FastGS)", "principal point in the projection matrix"]}, indent=2))
+archive = Path(shutil.make_archive(str(WORK / f"4px_zeit_E16_02_{ARM}_results"), "zip", OUT))
+pd.set_option("display.width", 250); pd.set_option("display.max_columns", 30)
+print("\nValidation, 75 views\n" + table.drop(columns=GROUPS).round(3).to_string(index=False))
+print("\nPSNR by altitude\n" + table[["model", *GROUPS]].round(2).to_string(index=False))
+if len(done) == len(SEEDS):
+    d = pd.concat([pd.read_csv(OUT / f"{m}_per_view.csv").query("split == 'val'") for m in done])
+    d = d.groupby(["group", "frame", "image"], as_index=False)[["PSNR", "SSIM", "LPIPS"]].mean().sort_values(["group", "frame"])
+    d["block"] = d["group"] + "_" + (d.groupby("group").cumcount() // 10).astype(str)
+    print(f"\n{ARM} - affine (E15.04), per-view mean of the seeds")
+    for name, part in (("all altitudes", d), ("without 110 m", d[d["group"] != "110m"])):
+        for metric in ("PSNR", "SSIM", "LPIPS"):
+            e = part[metric].to_numpy() - BEST.loc[part["image"].str[:-4], metric].to_numpy(); b = pd.DataFrame({"b": part["block"].to_numpy(), "e": e}).groupby("b")["e"].agg(["sum", "count"]).to_numpy()
+            s = b[np.random.default_rng(0).integers(0, len(b), (5000, len(b)))].sum(1); lo, hi = np.percentile(s[:, 0] / s[:, 1], [2.5, 97.5])
+            print(f"  {name:14s} {metric:5s} {e.mean():+.4f} [{lo:+.4f}, {hi:+.4f}]")
+print("\nZIP:", archive, f"| {archive.stat().st_size / 2**20:.1f} MiB | SHA256 {sha(archive)}")
+print("MODELS:", MODELS)
+if failed:
+    raise RuntimeError(f"Failed: {sorted(failed)}. Send this output; finished trainings are kept in the ZIP.")
+say(f"E16.02 {ARM} CELL DONE")
