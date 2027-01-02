@@ -1,0 +1,333 @@
+# Cell E21.01 — HOW FINE A DETAIL CAN BE TRUSTED, WITHOUT A TEST PHOTO: small trial that decides whether the idea is worth more GPU hours
+# GPU T4 x2 | Internet: On | no R0 cells needed | no Kaggle input needed (photos come from Drive, the E16.03 "altitude" model from your public dataset;
+# adding the dataset thothanh28/4px-zeit-e16-03-altitude-models as input only saves a download) | validation images only, test images never opened
+# Safe to rerun in the same session: finished jobs are skipped.
+#
+# Up to 25 small patches (160, 200, 257, 350, 450 m; 5 each, from strong to weak texture). For every patch:
+#   full            one model from all chosen photos: half from the flight of the patch, half from lower flights (reduced to the same ground pixel)
+#   full, seed 1    the same photos, another seed (control: disagreement caused by the training alone)
+#   random a / b    the photos split at random
+#   sector a / b    the photos split by viewing side
+#   flight a / b    the flight of the patch against the lower flights (other time, height and camera calibration)
+# The agreement c of the two models of a split predicts how well the full model matches the real photo, in three detail bands: sqrt(2c / (1 + c)), as in cryo-electron microscopy.
+# The real match is the correlation of the full model with the validation photos, never used for the predictions of the three splits.
+# Baselines: ground pixel size alone, texture alone, random split + a constant. They are fitted on the other flights and tested on the flight left out.
+# Rules fixed before the run (error = mean absolute error of the predicted correlation, averaged over the three bands):
+#   1. at least 20 patches are usable;
+#   2. "sector" or "flight", with nothing fitted, has a smaller error than EVERY baseline, each with a 97.5% patch-bootstrap interval above 0 (two candidates are tried);
+#   3. the mean bias of that split is within +-0.05.
+#   All three hold: go on. Otherwise the idea is dropped. This trial never supports a claim in the paper; it only decides what to run.
+import base64, glob, hashlib, io, json, os, shutil, subprocess, sys, time, urllib.request, zipfile
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import torch
+from PIL import Image
+
+T0, DEV = time.time(), "cuda"
+WORK, TMP = Path("/kaggle/working"), Path("/tmp/e21_01")
+OUT = WORK / "3dgs_research/4px_zeit/E21/E21_01"
+for p in (OUT, TMP):
+    p.mkdir(parents=True, exist_ok=True)
+W, H, N, T, SEEDS, ALT, PER = 1600, 900, 3000, 3000, [0], ["160m", "200m", "257m", "350m", "450m"], 5
+GROUPS = ["55m", "110m", "160m", "200m", "257m", "350m", "450m"]
+def say(m):
+    print(f"[{(time.time() - T0) / 60:5.1f} min] {m}", flush=True)
+def sha(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while b := f.read(1 << 24):
+            h.update(b)
+    return h.hexdigest()
+if DEV == "cuda" and not torch.cuda.is_available():
+    raise RuntimeError("Enable the GPU T4 x2 accelerator.")
+
+# ---------------------------------------------------------------- 1. inputs
+e2, E2_SHA = TMP / "E2.zip", "7b72550f020059da12afbf37f62bdf6da7ac682e7b29ce8bfc641a5d27b5f80f"
+if not e2.is_file() or sha(e2) != E2_SHA:
+    urllib.request.urlretrieve("https://raw.githubusercontent.com/ThaoTo2806/3DGSQ1_Ipr28/9eeb9a6/cells/4px_zeit_E2_results_v1.zip", e2)
+if sha(e2) != E2_SHA:
+    raise RuntimeError("E2 ZIP SHA256 mismatch")
+with zipfile.ZipFile(e2) as z:
+    poses = pd.read_csv(io.BytesIO(z.read(next(m for m in z.namelist() if m.endswith("/E2_01a_train_val_poses.csv")))))
+poses["split"] = poses["split"].astype(str).str.lower().replace({"validation": "val", "training": "train"})
+if poses["split"].value_counts().to_dict() != {"train": 519, "val": 75}:
+    raise RuntimeError("Pose table must hold 519 train and 75 val views only")
+poses["frame"] = poses["image"].str.extract(r"_(\d+)\.")[0].astype(int)
+
+data_zip = WORK / "3dgs_data/4px_zeit_drive.zip"
+if not data_zip.is_file():
+    data_zip.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import gdown
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "gdown"], check=True)
+        import gdown
+    part = str(data_zip) + ".part"
+    if gdown.download(id="1DX6raBnOQDOKqziHHQSeZyh9r7_j2Ch1", output=part, quiet=True) is None:
+        raise RuntimeError("Drive download failed")
+    Path(part).rename(data_zip)
+say("photos ready")
+PLY_SIZE = 649634060
+found = [p for p in glob.glob("/kaggle/input/**/altitude_s0/point_cloud/iteration_30000/point_cloud.ply", recursive=True) if os.path.getsize(p) == PLY_SIZE]
+ply = Path(found[0]) if found else TMP / "altitude_s0.ply"
+if not ply.is_file() or ply.stat().st_size != PLY_SIZE:
+    url = ("https://www.kaggle.com/api/v1/datasets/download/thothanh28/4px-zeit-e16-03-altitude-models/"
+           "4px_zeit_E16_03_altitude_models%2Faltitude_s0%2Fpoint_cloud%2Fiteration_30000%2Fpoint_cloud.ply")
+    subprocess.run(["curl", "-sSL", "--fail", "--retry", "5", "-o", str(ply), url], check=True)
+if ply.stat().st_size != PLY_SIZE:
+    raise RuntimeError("The altitude model is incomplete. Add the dataset thothanh28/4px-zeit-e16-03-altitude-models as input and run again.")
+say("altitude model ready")
+
+CALIB = ([[3282.721115697278, 1923.7664110246067, 1075.2691419828334, -0.018609646253693046, 0.05416510148496582, -0.00011598787036728455, -0.000529253103003234], [3283.2153329585544, 1924.8524295050793, 1073.2238872051475, -0.018889890760735016, 0.05528803666395502, -0.00017475203092797773, -0.00036060047442538064], [3283.5086360524015, 1926.7697871342366, 1074.565146538837, -0.017437734661322802, 0.0526122911192913, -0.00014813168050043123, -0.00016358735415269456], [3289.8472992571365, 1927.6312782217183, 1076.405006016985, -0.01950841022563564, 0.054482569563637846, -0.0002145064065600346, -0.00011220400424257398], [3288.964928338418, 1929.6836622840367, 1073.7143004613197, -0.019313612622233335, 0.054433528110127416, -0.00039067904914037943, 0.00010225887580682135], [3290.4148577251094, 1930.070234781823, 1072.7895903871422, -0.017473983400300177, 0.050791515389967457, -0.0002836516252802161, 6.377379222115959e-05], [3291.0252095902893, 1925.170407967281, 1075.6619559127391, -0.015261939466719693, 0.04501061997431873, -0.00020821294027823623, -0.00047917773286419344]], 0.02768702466136223, 'KcZeP7xlPz0Pm/q+q6L/vLhByD75xDhAA2CAQUzXYT+IxUI9Z1/vvsF09bzewrU+P+E4QEdTgEH7z2Q/URVGPZfN4773Puu8sD6oPnXqOEDHToBBo8NnPxKTST3nide+D6DevM4+rj6O/jhAPj+AQYOpaj/QIkw9JZ/Kvoje0bxNAMY+MUE5QFxGgEG3wG0/RQhPPdSru742zsK8ziMOP8qIOUDUNYBBKtVwP6LTUT03RKu+uP+wvAu3Tj9MBTpAxwOAQYWscz/o7FM9P2KavjP/n7xOxIk/ru46QAxAf0GnGXY/ouZWPWEiir6vL4+838SkP35XO0AmVH5BrtR3P3NYWT0oSXq+s8GAvEC5oz/t6TtATaJ9Qc1MeT/iTVs9Z7thvpNiZrxBdZw/E1M8QEX2fEHjoXo/srJdPSy0SL7mT0i8JcyWP9xEPECLTHxBOM17P+qKXz3dtC++4I4rvPgvkD8ZejxA/rl7QbTDfD8wUGE9t+4XvguXELx6BIQ/VNc8QJw/e0G4ln0//71iPTYKAL7u+ue7UoJxP4jMPEDzzXpB8EN+P65XZD1HiNC9/yG0uxTmVz9W1TxAaJh6QfbQfj+y3WU9EXCfvSb/hLvFG0Q/u308QKNBekHOOX8/xolnPf8oWr015C27jvQzP966O0D7+nlBwHp/P3n3aT1la+e8kXehunCIJj+iXjpAf855QWaTfz8Ow2o9EWCou7d/kTnx5Ao/qPc5QCXCeUHuiH8/NV1rPQDWkzxm2uA6zf7pPu68OUBGk3lB/Vl/P0a8az1Iuio9+75RO9s6vz5d0jlAELJ5QeAEfz98ums9UYOGPQ1jnTsvc5Q+uYg5QCvLeUHXjn4/eshrPXXPtT2LK847W/o5PmRwOUCyz3lBLhB7P9/1aj008D4+yk1APHsagb3xhjdANBR7QVjBeT/ubGk96alYPu5OWTwS1Lu9YV83QKKHe0EJSXg/+O5nPeMvcj4WpXI8zibzvdrZNkCL+ntBiat2PzgTZz2Tn4U+/+aFPOM5HL4XTTZAol98QVfodD+eaGY9sPyRPpcekjyfG0O+OXI1QB3pfEEk9HI/TaZkPeJ/nj6wQJ88tlNSvt3YNECtgn1BBaVwPwzQYj17Aaw+dIGrPDu7F76wIzRAXTB+QRUgbj9iXmA9+IC5Pigztzw28aG95cczQLHVfkEbc2s/sGlfPUitxj6J/8A8EWqhvBuzM0DwUX9BoXloP8PrXD0+OtQ+IcLLPLieqz2GDDNAKwWAQcFZZT+0VFo9DWvhPjYX1jzkFzA+fP8yQOdAgEEC92E/aKJXPWCz7j6qruE8/4+XPlfIMkAbcIBBxehdP3NlVD1Ldf0+LQvvPHJgDz+vpjJAU4eAQSLAWT99kFA9O78FP3UL/Ty/508/WYMyQIiIgEHFU0o/Z09BPcoZHD//nRQ9AsKrP/yLM0Bywn9B7NxGPw3cPT3RfSA/aswYPXbXsD/c1zNARE1/QftJQz8xczo9LNIkP7cjHT1pd7g/two0QGLDfkEkjz8/QkY3PZMjKT9ngyE9hILBP7/AM0CgUH5Bkc87P232Mz0DSi0/Yd8lPTuPyD827TNAfOx9QVEwOD9D3DA9+SExP9yTKT1kUss//Gg0QCqUfUHm9TQ/sUMuPRdtND/NHi09++3EP7ohNEAsQX1Bur4xP5OSKz09lzc/vtQwPVS4vD+VzzNAXxR9QcSdLj9MxCg9Q5E6P8PzMz1V7K8/WrgzQKUdfUFecSs/yBUmPQ98PT+oQjc9pr2iPzWMM0C6Qn1BbpUoP4X/Iz3DB0A/Rck5PY+Wjz8NGjNAWZh9QdfkJT/EPCI9SltCP07lOz3jLGg/1OUyQF0NfkGmECM/rJEfPSy8RD9MbT495cQvP4dVMkDStH5BVFAgP0mwHD2q+0Y//OFAPT937D5OxTFAQX9/QW0XHT+TrBk90ohJP/XgQz1jrqA+1goxQMAugEFS/xg/To4VPeuoTD9tEEc99FSTPuZfMEBcj4BBwRkUPwcBET3kOlA/MJhKPWqQxT7cTDBA/LiAQan5Dj+O/gw9NsdTP9hpTj3oJBg/I2kvQG61gEHyQwo/35MJPbDfVj+1DVM9JGc6P9cgLkDUkYBBtLMFP2CdBT3DvVk/X/BVPSZFQz8q4C1Amn+AQVX5AD9WggA945NcP9VCWD1kjUQ/zDguQAh9gEErSfg+yJn0PKpWXz/RN1o9N3hDPxoUL0Cjd4BBfWvuPrre6jxNA2I/+yFcPXE8RD8g8y5AzluAQS/Y4z6QZuQ82blkP5c/XT3kak8/tVcvQH1FgEGRG9k+ZR/cPBFTZz8xs149CdpeP8bbL0C7J4BBlt7OPvN90zxKqGk/3AZhPb6tfD+MkS9AKN9/QTKGxD5Moco8neBrP3iUYz2TaI4/adEuQMVhf0HBo7o+gGvCPBrgbT/ihmU9dNeVP0FkL0BA7n5BnOCwPonCuTzOu28/pyNnPVWemT8Ccy9Aw3d+QZsmpz6H/7A833hxP37UaD1+wps/dn8vQDr+fUHYrJ0+752oPLUPcz9bFmo9OomaP2+VL0BylH1BVOGTPtlmnzz/mHQ/9SxrPZ0Cmj/i3C9AFzZ9QdTxij4gT5Y8NOh1P6jVaz2FrpE/M2QwQLTLfEH0i4I+SLWOPFkOdz9irWw9bN6FP5ynMEDcf3xB/yR1Poquhzw7FHg/K69sPUmbaT+r/DBATVF8QUzWZD7oMYA87g15P6zAbD3o1UM/27AxQPIjfEFb8lU+wdVvPMXieT/XWWw9ly8MP7/3MUANNHxBtmJEPtLPWzz3yXo/8phsPYnBxD5TITJAKk18QR+VLz63qEk8qsB7P/FAbT0F8KE+GScyQLFvfEH5WBk+cN4xPMOofD9pU249UTiSPnCyMUBKmXxBSd8APoKTHDzZgn0/f4dvPYq4qz7CIzFAj898QX5j1D1SFgk8Wyp+P7rNcD0Og7M+arowQEH3fEHSt6w9OTbsO1Sifj8tknE9hmSPPu21MED1K31BgV6KPQd/yzsu9n4/VQ9yPWUZFD7fuTBAvmx9QbK5UT0KlKc7PzZ/P59Pcj16oTu9+YcwQKXXfUGwwwE9jWuCO29rfz+BpHI9TK4cvmonMEAIYH5BxqE1PEKALTu8iH8/3otyPYyUbb4KxS9AcP9+QfM2+z69Ps48HZpev4XmTb2+xT08Y20mQBFeikElFwM/gpTXPINrW7/L40q93uT+PEGbJkBHjIpBY5MIP7Na4DxNDVi/6X5HvVeXhj1N8CZAR6qKQVYMDj8d/+08F35UvzzoQ73OHPw9hBcmQFfKikHhdxM/PDr5PLjEUL9RIEC9nWc8PiYhJkAu84pB64wYP+wwAT3nFU2/CrA8vUIPUT7a+iVAshCLQcORHT9NMgY9ekFJv2X6OL3bkGo+KsolQG4qi0EShyI/kgcLPZ9GRb/rqjS9tnyEPoLuJUCsO4tB1GonP7LcDj2gJUG/iLMwvQZ2lj4+7iVAAk+LQeL1Kz8NBhI9mR09vxOALb27b7U+4f0lQGJMi0E1jTA/hVAWPZvWOL8KYym90wUJP9XLJUD7MYtBTf80P54tGj2FfTS/KwclveoZQz/SDiZA7h2LQT8yOT9uvx09WS8wv4r/H72WbW0/oYMmQO74ikHzZj0/seYgPTqpK7/IRhu9YFCBP1EfJ0BTwopB0CVBP4O9Iz2xcCe/qPQWvXt/dT9YxCdAg4SKQZKeRD81+SU9L1sjvxiaEr10Mlo/T3EoQJhKikG8JEg/fUQoPdAFH7/+5A695cRGP9zRKECjGopBypdLPw6eKz2YlBq/L0MLvUY7ND99jihA+/mJQcj7Tj9ZgC89/AEWv5D9Br3kHSM/khsoQCbpiUHJQ1I/TCYzPaNeEb8s+QK9LD0RP2OkJ0DF04lBMlhVP3YjNj1Czwy/S13+vPfe8z7xIidAx8GJQW4mWD9avTg9b3YIvzRg97zNUa8+I9YmQOzKiUGkMVs/7Xg7PaKEA78h5e68ZhKVPlqfJkDr34lB6i5ePz6UPj0by/y+wxPovFf/gj4MKCZA1vOJQSe69j02CbM8eWZ7Px0MEz6UaRM9xvETQB8KhEHJArM9FZKHPEZJfD8eABQ+7dOKPvHBEkDFI4RBfIdwPT0PRzwr0Xw/H80UPouHsT6yzRFAQimEQRmv3zz6GO07UCd9Pz2BFT7PUQA/7AoRQEYchEGMBZ07CCIGuzQ8fb/r/hW+RCIsPxGhEEDu/INBtIATPbQJMjsHDn2/+GYWvsfCTz8WLxBAlsyDQXILez1aO9o7fLh8vyuwFr46ZEU/ya8PQI+ig0HLWbQ9EKkuPI4wfL/RxBa+ZilHP4NJD0BocoNBD87uPYwJczyQa3u/yqUWvgiCVj8mBA9AaT2DQZLiEj6JZpo8bIB6v6leFr6jU1g/Zy0PQM4Bg0H8eyw+LGm5PE55eb/k+RW+MgJMPz9MD0DLyYJBRLJGPuBA2DykPXi/WKEVvolsRT+OMQ9AlaSCQViqYT58NPY8Osp2v90PFb6Vi0M/bmEPQPFvgkE/x3o+CD4JPelDdb9EaxS+ziM2P/+UD0BJO4JBk4mJPj3YFz00oXO/TpYTvpHrIz9Mhg9AKx+CQTu1lT5w3SY9jNNxv1GmEr5czRI/OYwPQB0FgkFFBqE+sq00Pav/b7+ftBG+H8zpPguYD0A++YFBbOqrPgGyQT3WGW6/XrMQvkjxoT4E9A9AXvuBQf/2tz5ahFA9DNdrv35hD77eT4U+pq4PQP0DgkGYjcI+SOVdPb6zab++OQ6+LW3rPTqxD0DcEYJBjvLNPnIrbD3gPme/1NoMvg4E+DwTdQ9A3DOCQTur2T6lE3o9+Ypkv3tsC776zt68g+0OQDBUgkG/cOU+PiGEPVSkYb/K4Qm+jy+YvXZSDkAUdoJBVQIKP4KToD0hOVS/q3wBvq43Ab5F1A1AZiKDQeFjDz/ObKc9H6BQvwGV/r071DK+65MNQA5Pg0GGmRQ/vZWtPdjyTL+XXPq9U0BuvpE3DUAqiINB/l4aP2JntD3io0i/s1n1vWyuQb7xqgxApsuDQSoWID85Mrs9kx1Evz7t773Jwgy+kYsMQDQFhEE1LiU/nVXBPf7YP78U3Oq9hiMlvqhQDEBxMoRBAjcqPyl3xz33ZTu/7YTlvfnRL75w5AtAY26EQXlYLz/Bhs09nZw2v8XV373NSRS+QUMLQCShhEEzJjQ/WV3TPbngMb+iKtq9Lx4bvpT0CkD90YRBpc04P07B2D0nDC2/jEvUvV4NKr583ApAdfiEQb4mPT9lsN09aEsov66Uzr1BSVi+UwgLQIQhhUFvVUE/znPiPVx8I79grMi9PUaGvqtZC0A2UYVBmWJFP6e05j1HmB6/z4HCvTqUn75D8AtARpOFQehEVD9BCPg96BYKv8ZMqb2g3QK/GJIKQHWthkFe4Fc/Bkz8PapkBL8NJqK92xkBv2YNCkDFA4dBtnZbP/lRAD5bwPy+WD6avYcW7r5NnQlAgFyHQS7fXj9sVwI+LI7wvvmPkr2ox9i+HDYJQIOrh0E2K2I/uDYEPv7w475A/Iq9Oj+5vgT0CECy/YdBgD5lP+X8BT6oU9e+nl+DvT7vnb7zvghAb0qIQaAXaD9Kxwc+98TKvv/fdr2dg4q+71wIQOOHiEEe6mo/x3sJPsZTvb59F2e9ZQw2vjSvB0B6vIhBSpRtPz4YCz6aiK++nJZWvc8Gl70HEQdAvPCIQXvebz/kjAw+1Jeivkk8R73uMAi9q4YGQO4TiUGRHXI/oegNPiarlL5MvDe9B8CLPeMvBkAnN4lB0Sl0P+1GDz68kYa+59InvS3qLT65xwVAf1aJQVHedT+vgRA+puxyvqTlGL2IU08+ZkYFQDZpiUGJVnc/U5cRPtyoWb4bvwm9GfZJPsfKBEDffYlB6KR4P8uTEj77QkC+tsf1vPoiQT7yOARANJCJQdHEeT8xnBM+MRMnvg/w1rwwdzM+eGUDQJehiUGkz3o/SXMUPuy/C74jh7S8bfNrPk4pA0DMtIlBpqR7PzkHFT5ZmeK9a8+TvMMnjj5kLQNAHr+JQcpKfD+0mBU+jvytvW2jZryWyZU+o/0CQGrDiUFzx3w/XBEWPpTTb72FlyO8cJmnPkWoAkDUw4lBmRJ9Py55Fj4pigi9YgbBuyeapz5XbgJA8sGJQX8zfT85vxY+KP0JvPZO+LpPD6M+usQBQCDEiUGfKn0/aAQXPsNjhDwYy/I6FEeYPtwVAUAbw4lBmvd8P7krFz7NQCo9gam4O4X5mT5biwBAWM6JQX+afD+2IBc+WC+JPTDvGzytVZw+fFEAQNjTiUGvG3w/HSYXPimeuT0931Y88K6DPtNN/z8N2YlBcGp7PxQNFz6Ddu092IeLPA1ohz77uf0//9mJQViTej+SwBY+7C4QPgbvqTxfJYQ+Tob8PxbviUEXtHk/GGIWPkqAJj6tbsU8osEdPmdp+z9FA4pBNLF4P4X4FT6OBD0+oybhPB2GgT1HgPo/CRaKQaF2dz9IbhU+miNVPvn//TzYOrw8E7D5P9I0ikG28HU/E8AUPiKNbz4IBw89Y16CPczp+D/tUYpB6Ql0P9i5Ez6+ZYY+SDMhPd8mVD6cs/c/wmOKQW4Hcj8etBI+vSqUPnqBMj2cgpo+5p72P5ltikFU528/oMYRPnZToT50XEI9f4S6Ps4Y9T9xbIpBqsNtPzO2ED7sfq0+8KtQPdoYuT73o/Q/Jm+KQTZ0az8hqg8+35y5PtMbXz0lCLw+cJjzP45oikEg2mg/vjQOPn9Fxj5nh289sjfbPhqZ8j/LaIpBaCNmP+jPDD4ag9I+GSJ/PV8i8z73Y/E/VV6KQaFDYz9xTgs+RaDePsGzhj3CJgQ/icjwP6NLikFXI2A/hakJPmfw6j4B5o09zTEQPxoz8T9/LYpBs/JcP5sRCD7fsfY+b9qUPY+KGD+E5/A/1QaKQUadWT8BXQY+QB8BP+/Fmz3nFiA/cTnwPybtiUG1A1Y/RksEPuD+Bj/0MaM98GMvP0Sk8D+b0IlBJ2//PslGoz1QYVo/sb0FPvbgxz8FJwFAWDKFQUti9j6Xd509mvdcPw9mBz5cab4/w4gCQCLUhEGQYu0+JKWXPXtrXz9D9Qg+P9WyP8CDA0CPfoRB6C3kPmCBkT3tzmE/w4YKPkgQpj/4dARABSSEQQ032z4Ouos9NARkP4AJDD7Aupg/EWMFQJfVg0HSxNE+evuFPZU6Zj//Yw0+bqOTP3FMBkAdlINBT0XIPlt+gD2EVWg/iqYOPr+XkT+tGQdAykuDQQZMwD62YHc9rANqP2+mDz4sBIM/nr4HQK0Ug0HH0bc+VkptPd22az8NohA+PWZwP9NHCECj5IJBTNSuPkZ2Yj1Qam0/+sgRPpFJYz+ClwhAfLWCQTevpT4JeVY92Q1vPxLJEj7Y0FU/HTUJQIiKgkE0wpw+fO5LPceOcD8EohM+mOZDPwEcCkBNa4JBnG2TPmbiQD0HCHI/lngUPnKhOz+4mwpAfEmCQbvUij61CTY9UU9zPyALFT461io/vn8LQMYvgkEH8oE+S+8qPWKLdD/elBU+olYdP2ZHDEBEHIJB1gFyPn+2Hz2ns3U/3AMWPnZiCj/DGw1Adw6CQUR/YD7uzxQ9msB2P+BZFj5mBtc+ocYNQHQDgkE26E8+IwkKPSGqdz/Z2RY+4reDPhMjDkBpAoJB5uxBPkh3AD1wYHg/U0QXPsn/OT1QUg5AjQ6CQfuzMz5pR+08RAx5P9asFz6/Hw2+tkgOQM4mgkHsLyU+Eb/aPEuveT+l3Bc+ERiZvlFKDkALUYJBuq8OPozhvzyQj3o/pCYYPss7h75ORw5AroWCQRxzYz+Un0c+eBfPvm1fwr3LfyS/3awIQFcedUGg/GY/3rxKPtrZvr6R+7O9m3gKv760B0AZ8nVBAftpPwubTT5crK++xTqmvXizAr+4WwZADL12QVjfbD8UR1A+3HWfvnGll71aZNu+JzoFQE6Ed0G1nW8/5sFSPkIvjr5ONIi9xBmWvrhbBEA1NnhB9wFyPzTrVD5DBXq+tJdxvZknML739gNAgKx4QbASdD+K31Y+2aZXvurnUb0TRWa9EZ8DQCMUeUHDxnU/k5JYPlEjNr6+8TK9zYn9PEAPA0A8b3lBRSV3Px0JWj43hRW+J94Uvcsetz0ClAJAjrt5QftGeD/IPls+LVPnvR8s67yl5jY+oDwCQNToeUHHFnk/BylcPqcvpr0EiK68A35qPlIDAkBgDHpBkp15PwG5XD7LQVC9joBtvC6jcT5BLgJA+xt6QVvmeT8YIl0+IO2jvMCI8rsAaoM+5yQCQO42ekHc7Hk/pF1dPkdkUTx/Iic5M5KqPmEcAkBnQXpBcrR5P2RWXT4ZGi49N2zkO6wxpz4HEwJAL096QWJIeT9/GV0+UqKQPUAfXTwO748+Jd0BQPVZekE/pHg//MNcPu+Eyj12gKQ8Ecx0PvmXAUCoanpBc713P9oqXD59qgM+GDDdPBkkdz5TRgFAQHR6QWVtcT/ruVc+BcSAPo15Xz2XNss+3I/+P2JJekFlTG8/Rh9WPhuvjz4yr3o94ZPPPga+/T+EO3pBixRtPwJ6VD5Lmp0+mAWKPUwKvT4AxPw/qTJ6QYCEaj/tf1I+VimsPj5qlz1nysE+zWH8P3krekG6p2c/yypQPj33uj7Y0qQ9yMnRPnAl/D+jGHpBcNRkPxy9TT6MYMg+aAWxPTofyz65Evw/Hht6QYfbYT8rKUs+fGrVPuX/vD3Eua8+OzP8P+sWekHOf14/cFZIPmsN4z6VWMk9P4OsPrUP/D9+EXpBU6haPxL+RD4QgvE+hlzWPW4IyD4uE/w/dwx6QQaIVj+fV0E+wN//PpZq4z0Ucuo+xyr8P+LoeUFyhUQ/CuwxPk4hGj85cwk+uy4YP512/T8MBHlBIKU/P23HLT4uJiA/WbcOPtcXGj+xZP4/jMJ4QTCXOj8sZSk+oAAmPwkKFD5uvxw/e8r+PzB4eEG9UzU/Bs8kPn+4Kz9TaBk+nhUgP8hU/z85NHhBsekvPxrlHz6MQDE/kbcePpLJIj+Nu/8/W/J3Qd48Kj83vho+HLY2P++1Iz5Hmyc/KW0AQG2dd0ENaCQ/zpoVPvP2Oz+2nSg+4AgrP8jdAEAHOHdBaZAeP8VoED7D6UA/dS8tPkrAKT/aVAFAht92QdemGD/UIAs+jJ1FP8KeMT4OMSc/wO4BQCuLdkEbpRI/x7EFPosbSj9n1zU+x/AkPy1MAkDYRHZBYn4MP+5HAD5LaU4/rQw6Ph3wIz9qrQJAsOx1QSw/Bj+Y4/U9RIRSP1jQPT51UiQ/gL0CQACXdUGbRwA/t7nrPZcyVj8vJEE+nZ4ZP4MYA0BTRXVBZJ71PnVL4j1WYVk/8vBDPtMH+D5oYQNAjxR1QXCT6j7qX9g9jGdcP4LKRj4+ZLo+N4QDQJgHdUFoJ98+fiXOPXtaXz93bUk+Ebh/PiaRA0Bn/HRBoanSPvAEwz1WXWI/ezNMPt5HQD6igwNAVvp0QZ0oxj6V8bc9XCtlPw7ETj4P2v895jEDQOAUdUFlq7k+OuusPaPEZz8HJ1E+qxBRPZIAA0D4N3VB/0etPo3CoT2QKGo/zktTPlScFr1f5QJAvnF1QQreoD5auJY9mFxsPyFXVT5yWfu9lEMCQBGvdUGUK5Q+KxKLPX1ubj/wPVc+4DhKvkfWAUDGBnZBgD6HPnFqfj0jWHA/qRJZPnK/ir6jOwFA2Hx2Qaubcz7dU2Y9/CNyP12jWj5jM6C+KU0AQH3ndkG/vVc+VxVOPXzKcz8fE1w+Zt+qvu8J/z/UXndBrQA6PqQ1ND0mUnU/dG5dPs0Zmb6H+fw/7Nl3QWyjGj7z7Rg9o652P1SjXj7QzUa+txH7P0VGeEH0e/U9sJH6PPzOdz9Wkl8+z/DbvY8Y+j+UnXhBdIy0PVt/wDx8sHg/mUlgPux4+LvjVPk/q+J4QRShZj3uRYQ8ME15PxDaYD7q3Ms96f/4P8EOeUG/vtI8jLAYPLajeT87G2E+v6s3Pr76+D9FI3lBw2KYO/lXJLsdvHm/5hdhvuNbfz6pjPk/dyt5QX80DD3XpYw7DZh5v+jiYL69VJc+Cyv6P9gVeUGSDoQ9Ims2PHU1eb8jg2C+k6fAPgZL+z9XCHlBRnLEPTSRlTw8jHi/VPhfvlUjAD+qpPw/3+V4QdRkAj63ztA8h593vzcyX76r9h8/wJr9Pw2LeEHqKiI+fyQEPalzdr/fMV6+PJM7P0fq/j9KIHhBa3wXP4y+Az7atka/vpczvkDrzT1WPwlAOjV0QfGEHT+HNwk+gPpBv2I8L76936A9FkAJQJlvdEEdbyM/XIcOPoIHPb8y0Cq+WyqCPWf3CEC1tnRB53cpP+fSEz5Vpje/fg8mvsxXrj2luAhAQPN0QeZCLz9R0Bg+ESQyv9ZIIb7XJs49nVgIQC0jdUE43DQ/tKwdPr54LL8ROBy+olHnPVBdCEDPaXVBwT06P2BqIj4jqya//eUWvkrAFj4BaQhApZR1QZuZPz8UNCc+Gn4gv0pXEb5t/Ts+r4sIQDG8dUEjEkQ/gCErPnkDG7/Wbwy+1//NPee4CEAG6nVBkV1IP2HyLj67bhW/gHMHvgD0kjzHqghAfCp2QWSITD98rTI+lLAPv9Y+Ar5Nynu9F0UIQGKMdkFyjFA/dzk2PhrPCb+/B/q9OO4Mvp2GB0Dw7XZBNS9UP7qdOT5ZJAS/6NvvvQhwgL4qiwZA/F13QXRaVz+kqDw+t8/9viBk5r0RKNm+YFUFQLr+d0Egmlo//as/PiBz8r46MNy9UdQMv7SgA0AIynhBsPxdP17YQj4mz+W+WufQvQVjG78a2QFAMat5QSn6YD8pekU+uubZvvMuxr2o6Te/F3IAQAyXekF5JGQ/aI5IPtNJzL7h17m9Aj46v5Sa/D/VnntB1F9SP3EriD78aPW+tVMfvlEwybsCawhAxB6HQekYTz/F+4U+PCgAv4mXJr5ZC3E8I1oIQL8Nh0FdoUs/g7CDPpGYBb99xS2+ybs5Pd1nCEDaB4dBp89HPwgfgT7ZQgu/Axk1vkfhRz3ZlghA3AOHQY2jQz8nt3w+XhIRv7ajPL7fcBI9NQcJQF38hkFbFD8/cHN2PrsEF78I2kS+rRI5vFnyCEBl7YZB5H06P7WJcD6jnhy/wWNMvvMOsrz3oAhAot6GQbHCNT/Wb2o+2Q0iv53BU74KTay8DTMIQO3GhkH8yjA/+eJjPmpxJ7/e/Vq+vyj3vHTNB0BrtIZBB4wrP34FXT4Y0Sy/EOFhvqUDdb2cDQhAD6OGQVFaJj8vNVY+ZdQxv5JCaL6hvlW9gmkIQIuShkHBGiE/PGlPPo+bNr+yOm6+MBsQvWCpCEC5h4ZBxqobPz05SD7FRju/aCd0vvLp2Lw6BwlAUHmGQRcNFj9AxkA+2dE/vz/neb6ULZS82LgJQMJwhkG3DBA/PuM4PlthRL/3n3++OFMtvbFcCkBMZIZB3T4KP3oxMT4Fhki/wWqCvihh3LwF0QpAWlKGQcqdBD8ztik+30xMv3HRhL74QIY7k3ALQHhGhkE01/0+UQEiPrPkT7+iKYe+/rJ8PfTWC0CwPoZB29XKPhv4/z3Afl2/H8KPvv1JvT29qgxAqiqGQcJHvT6RD+49Wn9gvzeHkb49eqk9iCANQO8mhkFvUrA+cgXdPf4fY7/9KpO+iDTxPVNuDUBPIoZB5s+jPkwRzD3/dGW/Q62UvujqPD5Jxg1A6yKGQc+Jlj6SIbo9s7Vnv4sylr4zFl4+LI0NQMomhkFayIk+iBupPXutab94f5e+heeWPo8sDUAcLoZBuFt6PpBSmD2tcGu/L6GYvmwGzD4caQxAwTmGQVt2YD5XSoc9ARBtv4Cnmb6+RAE/Fs4LQF5ShkEelkY+igFsPbF9br/umpq+X6IgP+OGCkAxeYZBzGArPue6Rz39ym+/F3ybvk8FOz8JGwlAZKuGQWeFTT2H4iw80zxzv0B4nb76N2Q/opkCQMDMh0FXYZc8qNC4OUeIc78sjZ2+XyFeP3jZAEAFJIhB3Q9WPMT6IDxdj3M/LXGdPrudVz/yBv8/1nSIQVMQNT2TTaI8fFBzP+Q6nT7dJlM/Cqn7P7+7iEFEHJs9pZP0PDfPcj96yJw+u5xLPyN1+D9IDYlBpMDdPTQJJT1I/HE/jEKcPnouPD9in/Q/pleJQT/2Dz7t4lA92N5wP7SVmz4uhSs/SrzwP0qSiUG09DE+hnF9PdJvbz9qm5o+pL8UP2De7T9a1YlBThNVPpbWlT2cnm0/+2uZPjyJ5D6J4uo/6QSKQXl0eD6VCa096HJrP9n4lz77jpY+cgPpPwopikGMYI0+GEDDPXMCaT88VZY+8GImPjc86D/lOopBYDSePlns2D31S2Y/HmuUPhrsHD0jw+g/M0KKQT2Wrj7d8u09vFZjP2xDkj6dn5S9VnvqP9U5ikEUpr0+8qMAPjRUYD9BCZA+gxT0vSEQ7T8tIYpBYqXMPptHCj5HB10/p6qNPrFZMr7b+O8/5gOKQTNF2z4dlBM+DYNZP7Ywiz7BUWK+K4XyP8rbiUEfOOk+h5gcPlvbVT/Er4g+mmuJvjSP9D9Br4lBr473Ph++JT72zFE/zOOFPmwEpr67S/c/RoCJQb9lAj+mMC4+jMRNP34Vgz47fam+aFn6P6BUiUHd5Qg/MHs2Pu2CST+SK4A+luGrvpQ1/T9QJ4lB8eAOP5ERPj5GVUU/y4x6PhjKkr7uAwBAv/mIQSoMFT+Y9UU++LhAP0lIdD4cVpC+XGEBQMXNiEG65ho/B4tNPjINPD8w6m0+t7yBvo9oAkBQoIhB63wgPxu3VD6cTzc/8nhnPu0gVb5wYANA4oOIQZ62JT+yUVs+i5wyPyIYYT4T1wK+3DMEQFRgiEFb2So/W7thPga1LT87pFo+LC1bvXbJBEDCRIhBkeMvP/H5Zz59nSg/WNZTPjOjmjwtOQVA0DeIQR2RND+7sm0+eZ0jP5gmTT44AfQ9+IgFQNEtiEHKLDk/q4NzPmVhHj8AOEY+7txTPhVmBUCqL4hBJsk9PzxOeT4u1Bg/9tU+PklHiD5wNQVAGjyIQRErQj/kp34+xTsTPy55Nz6Fna8+BPQEQIxJiEHFqEY/MRaCPsgdDT/0iy8+5Ba7Pnk+BECSYohBVfxKP2THhD4J0gY/HkUnPpWnwT78tANAvn+IQdAhTz/mXYc+dlkAPzThHj59ZcY+aAMDQBSaiEGl8lI/sL+JPvTx8z4zhRY+LMLYPnFFAkBVsIhB98FWP3EZjD6pP+Y+9K0NPsTe0z7FeQFAdcqIQeyJcz8TPZw+Fh4fvb+hmrxeqXw+miTtPz3tikH0EHM/StqbPl3BkL1JEe28vvwJPg3A7D8O8IpBfkpyP0tNmz5lptO9VywhvQERwjuntuw/geSKQWYzcT+Kj5o+xdgLvouoTL0+lxG+25zsP7fCikEG0m8/LqaZPrt7Lb5ra3e9CUmQvu5q7T/ylYpBbhVuP115mD4DMlC+14qRvf8e7b6VDfA/CVeKQYkGbD+WEZc+F85yvilnp71GASa/Th70P8YDikHopWk/WXuVPleKir5EUb29PqxVv20x+T/Zn4lBheZmP7Whkz6x35u+GV3TvcyUhb9D9f8/mR+JQRPWYz+qkZE+sfisvuYj6b0/vKC/pu0DQCGDiEFmY2A/MEuPPiwgvr6F9f69OmC9v20fCEBLwodBJL9cPyr7jD6bbM6+07UJvmQ51r9VjQxAxuuGQUIRWT9UrYo+oHPdvvfzEr7JMei/yPsQQOwPhkG0jVU//YOIPqeq6r7iKBu+l47wv7wZFUDwPYVBZS9SP09vhj4Ke/a+epIivgKK77/f4BhAunuEQZfMTj92QIQ+xNIAvwnNKb6vJO2/9OgcQP7Jg0E5cEs/LheCPg4NBr+PjjC+EYHlv8ibIEAWI4NBnRlIP/ABgD7a+Qq/dqc2vhBx2b9x1iNAcoSCQStO8D4/Zl4+TGlGv9Dpub6RSBw/mZtWPzoVnkHpjuE+2uFQPt6uSr8V1r2+egbcPjNkUD/wPJ5BBUzSPljGQj5XwU6/I4HBvoNrej4GfE0/NE+eQVUQxD41jzU+rTNSv+zHxL4eohQ+dqhLP5hRnkEfHLY+pXwoPrBQVb90rMe+o8+ZPZZ6Sz8kT55B6KWoPnr1Gz6qEFi/ATPKvtmCUD0UeEw/ekWeQWH/mz45+g8+129avxtfzL5rEak9yutNPxs7nkFKyo0+nG0CPjbbXL9Qlc6+goMpPc/7Tj+IMJ5Beyp9Potq6D3RKl+/jaPQvhsSG71MIlE/ySGeQasgXT41Q8o9GElhvz+X0r5MihS+JPdTP+kJnkFI+j0+LRStPX8PY7+hL9S+5uBevlvtWD+z8J1BOGQePpTmjj05lGS/B4zVvhMSkL6ZNl8/B86dQbXIAD6Hl2U9zL9lv+uO1r4gTIy+pXZmPz+wnUG8VcQ9CQcrPXqyZr/wY9e+XSuMvv/TbD+njp1BbyCFPfhu3jxqZ2e/jv3XvpWzn76Ua3M/sWmdQdLrHD2Gums87shnvwda2L7+n0m+laV4P/FAnUGcIpc9FWUcPYdLZz8wR9c+X2cAPv5tgz+iB51BkwPWPeOWVz1Ah2Y/GG/WPoqfDT5b7oQ/TxGdQbpKCj4GHok9d4RlP4M/1T6+hBo+GWSGP78SnUH8pCc+8p6kPS5QZD9W79M+4VhYPuOThz9ZE51BpI1HPgxFwj39tWI/XVTSPuXfTD7Iw4c/WxSdQRjNaD7aOeE9WblgP39g0D6BoBU+NNWHP8IMnUEI64Q+PiIAPtFtXj9iF84+GD60Pe2UiD9uAp1BAtqUPig/Dz4E41s/1pvLPueuZD1Qiok/n/ecQWANpT5ejB4+Nf1YPxezyD4vVZC6PD2LPy7qnEEHT7Q+1OgsPj/vVT/ms8U+wZqhvDAYjT8w25xBi7vwPrBRZT5rhUY/ZcO2Pl2QPb5cPZc/C22cQS5//j74SHI+CiVCP3Sxsj7+FkK+cH6ZP7NJnEFC2AU//6B+PtKhPT+Nda4+cRUyvvaUmz+hHZxBjVsMP1dfhT7k0zg/PgeqPtORL775MZ0/vAGcQVKmEj9yMIs+8N4zP7lSpT7mryK+vRqfP23km0HQxBg/4MuQPgm0Lj+7b6A+rJ8Rvl2moT9TyZtBZIwePywclj5Oeik/X3ebPs3d1b2w2qM/l6ebQTlGJD8QYps+Oe0jPxY6lj4sS629Gf6lPyeGm0H13ik/FoWgPqYbHj/UxpA+HuKWveOwpz+daZtB4x8vP7B3pT5kOxg/FkGLPg6/Ir136Kg/TkubQRXyMz+47ak+LH0SP4PUhT4pLwM9zYGpPy4xm0GvbDg/kBOuPsHLDD+VcYA+DAwJPu0Jqj84KJtBzuA8Pwc7sj5OwAY/E1R1PlsxVD6wuKk/NSibQcOAQT/uZ7Y+BgwAP6iAaD5yh1k+k/ipP1gpm0EoLEY/85K6PgZs8T7BuVo+J7koPuHbqj9aKZtBVGZKPzZEvj6+C+M+8TtNPu87Gz49Kqw/ISabQRsqTj8Dm8E+dRrVPowsQD7Tgxs+JRKtP+Qem0HbuVE/T8jEPui+xj7GqzI+0T4wPtSrrT9yGptBFqpUP8tWxz7r8Lk+FXwmPjmElD61da4/6RObQR5KVz+Yqck+eHutPjmvGj5H7t0+ddatP8IXm0FC31k/ovvLPoILoD6wFw4+i/EIP/cirD//KptBsI9cPyVRzj7KlZA+rZr/PZHNCD835qk/xEabQXkrXz+cjdA+5i5/Pv2H4D32QOs+RdKnPwdlm0FqeWE/yYbSPjd6XD7cecA9/NjCPkRLpj9vgJtBim9jPwQr1D6DpDk+ND+gPecdnD47qKU/JZObQYYJZT/+ftU+EwgXPlJKgD2Hcnc+MlylP3udm0HKT2Y/An3WPozb6D2F/j89SMM3PkWmpT/xo5tBv0RnP8Mr1z47nqI9Aw3+PAp94z0xaaY/AJmbQfjiZz+Sldc+7vg2PWNGdTxVrp88pVinP0qLm0HWK2g/pqfXPpxBFzxLT9a6b8XSvY1XqT9Fd5tBUBloP5Na1z72CuC8L7qYvNWQkL6u/Kw/m1qbQfqwZz/Zr9Y+1L9+vbc5Dr0em9e+G6WyPw8wm0Gl7WY/eMbVPqiOxr0M2k69Z34Pv75NuD906ZpBydNlPzie1D7jPAa+8qmHvW4RL79hMb4/A5KaQR+UPj83u64+TqYEvxWTfL4aGWA9X2cVQPZ9lEEdYzs/pcarPjQWCb9FbIK+aq9xPjgwFUCgbZRByjc4PzPjqD5HSA2/t0mGvuwZ1j5KbRRAFGmUQbCZND92k6U+AdsRvz1yir4EQgo/EkkTQEt0lEGIfTA/4uGhPhTFFr/z4o6+PuQbP7P4EUC0jZRBMPIrP4y5nT745hu/SZeTvlwBIj+FYxBANq6UQb8lJz+nXZk+5AMhv2k0mL5avyY/Hr8OQDfSlEFMQCI/ieOUPhHvJb+QpZy+rIEqPy4VDUC48JRBah8dP9knkD7MyCq/GRKhvnOVJT8+agtAmhSVQSmrFz8aHIs+VaUvv89ypb4pnBs/k/0JQEA3lUFz/xE/KeWFPiBgNL+2vqm+t5oTP8t3CEDDVZVBkNgLP/MagD6ELTm/sTCuvmFQCD+CHQdAmnyVQTmCBT8lWnQ+d8o9v3ptsr4FP/s+StMFQO+clUEUFP4+1UZoPk8sQr+1cra+ekHoPt6KBEDJt5VBQ9XwPnz8Wz5EWEa/Xzu6vrnl1z63mANABM6VQd6n4j64xE4+q3xKv9Pxvb4PObU+g+YCQFvllUFQfA8/fhTePsFvDz9sfds+LCRhPSKIb73QNqRBKIAFP4lezz7buxg/v4rpPptpaz75Ja29CzWkQSLU9D6E+74+V7whP30s9z4x4tM+lzOpvfAtpEHDy94+37GuPoKEKT+RdgE/TkILPxc7iL2XFaRBmkbGPlGBnD7e/jA/Hh4HP2CIOD9Y5uW8GfSjQaynqz48rIg+g9g3P8pbDD8LbWw/wfYNPW/Co0FjyQs+SyjyPR8kSD/txxg/oymVP7kZzD5P9KJBmgy1PQ/4pj3b9kk/pUQaP80dkT+8Pvg+ab6iQR19Jj2rpjg9Dw5LP5EfGz/XLYk/PPkRP+GUokHRgdw7U9gOvCdiS7//cRu/xz19PxSrJT91caJBMwJXPhd9Fj5bg0S/DmEWv99DNz/tX2M/oRuiQU3mhD5gnT0+3adAv7uAE79ffhs/485sP8IZokGrxJ4+EIZlPu7BO7/v1Q+/K0cCPyZ8cj84H6JBnAy4Pqowhj4p/jW/ZnELv/Puyj7893Q/6SaiQa8Z0T4Qg5k+pysvv7tFBr+LB5I+1x50P4QrokE5Eeo+rsWsPvUuJ78/KgC/lSk+PiEJcT+QPaJBxT0BP5iSvz7MBh6/nF3yvnaXvj0pUms/qliiQfhVDT/LPdI+5msTv4cR4r5r+t88S+lhPxd2okHlEBg/c83iPihpCL+bOtG+hremvVJqVj8enKJBAIUiP2wB8z7mrPe+Mv+9vuhaGb7afkU/5cmiQdvpKz90yAA/Ev7cvjaOqb45VVe+hqwyP1P4okF0MTQ/KDsHP5DdwL7QDJS+d8NrvilpHj95KqNB97Y7Px0hDT8hp6G+eyd4vvDoV74M7gg/eV2jQZLMMT92Ewg/kdbFPh31lT7c3ig/jM5qPTq9o0EsYyg/4ikBP5kO5D6IKK0+UG9dP4oo8T2RhKNBPg8eP24F8z4Zvv8+m0rCPqCbiT/W4no+VUejQT6SEj806uE+28sMP/Mx1j7bUqg/Y83BPprHokHojgU/P3fOPvUkGT+JIuk+7hHEP3g5ED+4TqJBd+ztPsyguD6MryQ/uuz6PgP+3D8560s/fr6hQZmwtj4pYRG68iVvvxxy7rosMJ+/XGkLQBnyfEEsu6k+O08IugSGcb8LW/C6PpW/vyQKC0CIeHtBlf6cProFDrrrqnO/i+L7uo9O37/T1gpALgx6QWb3kj5VJDa67Dl1v2oxBbvPnOW/7bQKQJHaeEGuSYw++wcuusUzdr8dAwW7JGXHvwTjCkAXAXhBW1eCPlsKSLqtkHe/EZAAu31Ft78gAAtATAB3QbQwcT59pI66/ct4v//lA7tOSJy/WZYLQLIBdkHtyVo+Y5zFumkWer/ZhQm7JJKOvzNBC0CjDHVBZYNDPpLTzroiSnu/gf0Ju0gjg78xXAtAyDh0QedOLD4PQ9e6S1l8v+lSBbvxPm2/LH0LQPRfc0Ga8hQ+EkCvutVGfb/Sp+66Js5ev8HHC0D3kXJBWhP6PbQgmbpqFX6/zmIBu8pPXr/YNwtAIcNxQW08yj1E4LK6e79+vxM1C7uOz1W/wtUKQPECcUFZ35o9vcTauhJEf7/m7Bm74QlAv7J1CkD8XnBB6WtWPVpH5brepX+/GicWu/NUJb9KywpABr9vQca46Tzgcee6DeV/vyXhFLvIsiK/pdoLQFoFb0FEIR08vHLsuqr8f7+7LSi7+nIYv6+1CkD8ZG5BNtMOPHTq+zog/X8/vBA6OwkFDr8aAApAfQhuQcRB2jwQfAY7Veh/P+rFOjvCyAG/1BIKQBaqbUGczTc9n4UKO569fz9tmCk7wtDuvmCaCkBUSG1BdyGDPWl1Cjs0eX8/v+kWO7TX6b4n/QpAct9sQaygrD1ZWw87dxZ/P707CzvtwP++d1kLQDFqbEEbe9k9IgwROyeNfj9BZPw6IDsSv3epC0Cg9mtBdxwCPsdwFzuL7H0/W43iOgRTHr9w7gtAH4RrQaCvEz4VlDQ7f1J9P1rYwjpCmw6/t5cMQO8Xa0GbbmA+0dQwO1DGeT/h5Ts61PznvkNrDUDIbmlBXpR1Pl9TPzshh3g/XH8VOpYJur5wnw1A7w1pQaJBhT6GgDo7JC13P5J28jn8kWm+6kQOQG3MaEE2fZA+tx88O/CXdT/oEeg50PZXvhDbDUC6XGhB9eGbPky2PTtu2HM/0kPMOVPwFb5PDQ5AwzdoQQpDpz4l9EI7+/NxPyPtijkl8g+9g0cOQPw3aEH95LI+xMtCOx7dbz/2EFc4Ir+APWaJDkC0aWhBgPy+PmgWSzt8hW0/N7IFuacNDD7Vqg5AGYxoQfzayz5LOFM7/dRqPxH+X7kNth8+w7QOQKXVaEF6g9k+2c5YO4u/Zz80vaC5wK3wPeW0DkD1GGlBKO/mPvz1aDuLemQ/2HbVucmFnD3fcQ5AQ0RpQdTd8z604207HRhhPzFyF7qBGmc9GpYOQEV7aUEaSQA/2ddxOwqJXT/AVDS6m/BRPHvjDkCboGlBhHUGP+IfbTv911k/HpkrunlHJr4CmA5Av3hpQVl8Gj++eHk7VCFMP0Dgi7pU+YS+zPYOQC/3aEEVRR8/T/t/O2xrSD8ppJu6BAwXvoPPDkDQ2WhBIDQkPyh5gTvPZUQ/UaeeutMchL0VZw5AMPFoQfMKKT8M0YI7jj9AP0Tdp7p2q5U8aUAOQAoNaUEguy0/ii19O8MFPD/DW6q6OMkfPeFqDkD9IGlBRk4yP3vYhDuOsDc/33GYulaqkr1WsQ1AoxJpQcXyNj93m4M7/RAzPzr+m7qh/We+09UNQC4VaUH2nDs/HrV9O0gsLj+dRaS6DPXSvhFHDkDy2mhBtw1APzBidTupQyk/UmSkuhLtFr/tRQ5ADGJpQW+IRD8DJnU7vwokP01yrbqV5UW/aUAOQNnVaUFod0k/G150O57xHT/yH7K6d6Jwv6l/DkDROmpBSnNOP/cDcjsGXxc/rk2zuo3PjL/eWw5A53hqQZ23Uj/TiG87cF8RP5wcsbpAvJK//1YOQJfBakFZe1Y/SellO1XCCz+mbLe6iAqPv8huDkBJDWtB7yJaPyNQYDvM+wU/WB+wukZyjL+OIw5AFC5rQbh8XT/eFGs7WF4AP9m5prrfhYW/ZmQNQBVsa0HHk2A/41tkO/7D9T6py5C69BF1vy4qDUBLxmtBZXJjPztPWzsl+eo+YxubusjLWb9HLw1AHjRsQZ5VZj/J+F07SnDfPvzJmLpDJUm/B+UMQCWkbEHSD2k/l/RVOxLT0z6A+qC62W43vy4FDUCjTG1B8ZdrPw3yRTtPT8g+f4ebuovCIr8iTw1Aiu9tQUICbj8Ql0U7/Yq8PhYInrr8rBG/pQoNQGSZbkERZHA/kYpQOxcKsD6H8Jq6USIMv82ADEDGY29BoIFyP0zVTzsDBqQ+q0CVuqQb+L5nTQxAXitwQVFadD9KxEw7U6uYPsEDnLp3LAC/ZvwLQLu2cEFLCHY/Ih9EOwt4jT481qu6w48Av9LSC0DSOXFBeYp3P5t+PTvwhII+lp66uoeE0r6+ywtAqd9xQeLjeD8/MTU7f6JvPj9eurp9LYi+Y/8LQPDIcUG8D3o/cLUjO6xCWz6+Nc26+vSZvaRcDEBRuXFBCiF7PymiFzt4yEY+6X7XuqXn6T39fQxAE8RxQZoefD+ujhg7wZcxPuxp3LopL5I+v2QMQOnBcUG2AH0/6tEYO1w0HD4uw/y6J0fnPm8mDEAv+nFB5MB9P+jLBTuDVAc+i94CuwRPIz/FZQxAeEVyQV9mfj8gJQY7yYrkPdDWDbs9/1E/RwYMQCCkckEe334/u8z0OsP7vz3cIBq7otOKP9XrC0DZKnNBf0B/P79P6DqzU5w91Tkhu5fyrD8EAQxADr5zQaGcfz/CK886XSZhPUKSI7ufq7k/1FIMQM+rdEFf5H8/Ds60Onak7Dx0kyi70rexP86rDEAD1HVBPv9/PyavsjoXEH07+RAlu9M0rT82SQxAXdh2QSHvfz/zC6E6ZGW4vGxCKLuNSaQ/JX8MQGrzd0FUrH8/ANGcOv6STr2NxCy7CYmSPz4sDED6GXlBYTt/P9tEjTrdZ5692L41u6UVhj/IJAxA/Pl5QaOtfj8UTII6eb7PvXCzQrvruIA/TEYMQFPEekEi8H0/bAVZOgyqAb4BMky7lqdsP3BFDEBVhHtBJwN9P6R0PzoC9Bu+U5pNu7HxNz/B8AtAPzJ8QWzrez/NYT06VxE2vpq3U7vmIuo+aq0LQBGmfEHIwHo/cVYhOsk6Tr4hClm7+3KJPoihC0CN+XxBOml5P5Wc+jnAzWa+dtZYu23I1z2+CwxAUxx9QW7vdz/yzLA5BPt+vmsJT7vgCai89jkMQFkSfUH810g/KMTbug+8Hr/ox3m7qtfAvlT3CkAoFnVBXC5FP9UI2boaQyO/JMh1uxtT5r5O5ApABux0QUB+QT+Jh8664p0nv40DbruUAQe/D4sKQGmPdEEHXD4/uJG+uuIqK7/wmma7GiL6vqUtCkBnSHRBrCk7P3Clp7plqC6/AoVNu+Ib374HBQpAnwZ0QbyANz8SMGK6838yvwiUL7vOT+a+UuoJQDSxc0HrkTM/TmMKusZ0Nr8D1Bi7dHj9vo3QCUDDTnNBn7EvPxm3ALkbMTq/S4UIu2o6Cr+asglA8OdyQSpvKz9m9j84Ax8+v4o6AbsC7iC/Q54JQKR0ckGJJic/FB9aOeHlQb+ByAW7zKU1v01CCUAE8nFBwPMiP0pRIDl6cEW/I3YKu9c/Qb9iDglA62hxQX+9Hj+F3Om4X9dIv42kD7uDDUq/7DUJQGrPcEFkKRo/U+7FuHRgTL8YCA+7GTVevz0ZCUByHXBBfdIVPx/jUzkqlE+/NpEYux1AZb8teghAoXNvQfOTET/F4QU5upNSv3L6G7tV92O/M18IQLLFbkFbvgw/vMLsOKXWVb+04Bi7I3dzvyiRCEBgEG5BpagHPx8S0TiRGVm/zYUWuwNzg797rwhAv0JtQeiPAj88rTy42zNcv6KDGbuVbYu/gswIQH5mbEGVi/o+2gkGuRJBX7/+hBS7f2qVv1QgCUCFc2tBlYnvPnqdibkvQWK/3mwKuzcjoL/jVglA/nVqQcXf5D7D1/S5W/9kv9zcC7v7fKC/ApcJQBVwaUG87No+bXo8uq9qZ79RBQG7B7GVv38rCkBok2hBjKzQPqHMYrq2xWm/OnP/uoBai796ZQpA+ZZnQfgcxj6p83666A5sv1ey/LodfYC/lzYKQH+gZkEl1bY+ghuguuYeb79k0wG7SlOXvwQ4CkD9eWVB')
+NAMES_SHA = "2b60b8bef0f3a9e7a73c13f10186e9fc846da4e1a36755fbd4a17f42acfccd65"
+if hashlib.sha256("\n".join(poses["image"]).encode()).hexdigest() != NAMES_SHA:
+    raise RuntimeError("The order of the images does not match the calibration")
+q = np.frombuffer(base64.b64decode(CALIB[2]), "<f4").reshape(-1, 7).astype(float); tr = q[:, 4:]; q = q[:, :4] / np.linalg.norm(q[:, :4], axis=1, keepdims=True)
+a, x, y, z = q.T
+ROT = np.stack([1-2*(y*y+z*z), 2*(x*y-a*z), 2*(x*z+a*y), 2*(x*y+a*z), 1-2*(x*x+z*z), 2*(y*z-a*x), 2*(x*z-a*y), 2*(y*z+a*x), 1-2*(x*x+y*y)], 1).reshape(-1, 3, 3)
+CEN = -np.einsum("nji,nj->ni", ROT, tr); LENS, TAU = np.array(CALIB[0]), CALIB[1]
+at = {(g, f): i for i, (g, f) in enumerate(zip(poses["group"], poses["frame"]))}
+def motion(i):
+    g, f = poses["group"].iloc[i], poses["frame"].iloc[i]; a, b = at.get((g, f - 1), i), at.get((g, f + 1), i); dt = max(int(poses["frame"].iloc[b] - poses["frame"].iloc[a]), 1)
+    D = ROT[b] @ ROT[a].T; return ROT[i] @ (CEN[b] - CEN[a]) / dt, np.array([D[2, 1] - D[1, 2], D[0, 2] - D[2, 0], D[1, 0] - D[0, 1]]) / 2 / dt
+
+# ---------------------------------------------------------------- 2. patches: seen by enough photos, nearly flat, textured
+with open(ply, "rb") as f:
+    names = []
+    while (l := f.readline().decode().strip()) != "end_header":
+        if l.startswith("element vertex"): count = int(l.split()[-1])
+        if l.startswith("property"): names.append(l.split()[-1])
+    raw = np.memmap(ply, np.float32, "r", f.tell(), (count, len(names)))
+col = lambda *c: np.stack([np.array(raw[:, names.index(k)]) for k in c], 1)
+XYZ = torch.tensor(col("x", "y", "z"), device=DEV); OP = torch.sigmoid(torch.tensor(col("opacity")[:, 0], device=DEV)); RGB = (col("f_dc_0", "f_dc_1", "f_dc_2") * 0.28209479 + 0.5).clip(0, 1)
+XYZ, RGB = XYZ[OP > 0.5], RGB[(OP > 0.5).cpu().numpy()]
+CELL = 6
+def project(i, X):
+    R, L = torch.tensor(ROT[i], dtype=torch.float32, device=DEV), LENS[GROUPS.index(poses["group"].iloc[i])] / 2.4
+    Y = (X - torch.tensor(CEN[i], dtype=torch.float32, device=DEV)) @ R.T
+    return L[0] * Y[:, 0] / Y[:, 2] + L[1], L[0] * Y[:, 1] / Y[:, 2] + L[2], Y[:, 2]
+def nearest(i):
+    """Depth of the nearest solid Gaussian in every 6 x 6 pixel cell."""
+    u, v, d = project(i, XYZ); k = (d > 0.2) & (u >= 0) & (u < W) & (v >= 0) & (v < H); c = (v[k] / CELL).long() * (W // CELL + 1) + (u[k] / CELL).long()
+    return torch.full(((H // CELL + 1) * (W // CELL + 1),), float("inf"), device=DEV).scatter_reduce(0, c, d[k], "amin").view(H // CELL + 1, W // CELL + 1).cpu().numpy()
+photos = {}
+def photo(i):
+    if i not in photos:
+        with zipfile.ZipFile(data_zip) as zf:
+            photos[i] = np.asarray(Image.open(io.BytesIO(zf.read("images/" + poses["image"].iloc[i]))).convert("RGB").resize((W, H)))
+    return photos[i]
+import cv2
+def crop(i, x0, y0, s, r=1.0):
+    """s x s crop of the pinhole image; one output pixel covers r photo pixels, averaged from k x k samples."""
+    L = LENS[GROUPS.index(poses["group"].iloc[i])]; f, cx, cy, k1, k2, p1, p2 = L[0] / 2.4, L[1] / 2.4, L[2] / 2.4, *L[3:]; k = int(np.ceil(r - 1e-6)); g = (np.arange(s * k) + 0.5) * r / k
+    x, y = np.meshgrid((x0 + g - cx) / f, (y0 + g - cy) / f); q = x * x + y * y; d = 1 + k1 * q + k2 * q * q
+    xd, yd = x * d + 2 * p1 * x * y + p2 * (q + 2 * x * x), y * d + p1 * (q + 2 * y * y) + 2 * p2 * x * y
+    c = cv2.remap(photo(i), (xd * f + cx - 0.5).astype(np.float32), (yd * f + cy - 0.5).astype(np.float32), cv2.INTER_LANCZOS4)
+    return c if k == 1 else c.reshape(s, k, s, k, 3).astype(np.float32).mean((1, 3)).round().astype(np.uint8)
+B, WIN, MOST = 64, 80, 24
+patches, info, Zall = [], [], {}
+def sees(i, X, d0, px, nor):
+    """Photo i sees X without occlusion, within 45 degrees of d0, not much more obliquely than d0 (surface normal nor), with a ground pixel not larger than 1.1 px. Returns the centre and the reduction factor."""
+    r = CEN[i] - X; L = LENS[GROUPS.index(poses["group"].iloc[i])] / 2.4
+    if r @ d0 / np.linalg.norm(r) < np.cos(np.radians(45)) or abs(r @ nor) / np.linalg.norm(r) < 0.6 * abs(d0 @ nor): return None
+    y = ROT[i] @ (X - CEN[i])
+    if y[2] <= 0: return None
+    a, b, q = L[0] * y[0] / y[2] + L[1], L[0] * y[1] / y[2] + L[2], L[0] / y[2] * px; m = 32 * max(q, 1) + 28
+    if q < 0.9 or not (m < a < W - m and m < b < H - m): return None
+    if i not in Zall: Zall[i] = nearest(i)
+    near = np.median(Zall[i][int(b / CELL) - 1:int(b / CELL) + 2, int(a / CELL) - 1:int(a / CELL) + 2])
+    return (a, b, q) if abs(near / y[2] - 1) < 0.03 else None
+for g in ALT:
+    rows = np.flatnonzero(poses["group"] == g); val = [int(i) for i in rows if poses["split"].iloc[i] == "val"]; same = [int(i) for i in rows if poses["split"].iloc[i] == "train"]; mid = val[len(val) // 2]
+    lower = [int(i) for i in range(len(poses)) if GROUPS.index(poses["group"].iloc[i]) < GROUPS.index(g) and poses["split"].iloc[i] == "train"]
+    L = LENS[GROUPS.index(g)] / 2.4; um, vm, dm = [t.cpu().numpy() for t in project(mid, XYZ)]; zc = nearest(mid); cand = []
+    for v in range(120, 800, 45):
+        for u in range(140, 1480, 45):
+            k = np.flatnonzero((dm > 0.2) & (abs(um - u) < WIN / 2) & (abs(vm - v) < WIN / 2)); k = k[dm[k] < zc[(vm[k] / CELL).astype(int), (um[k] / CELL).astype(int)] * 1.03]
+            if len(k) < 300: continue
+            A = np.c_[um[k], vm[k], np.ones(len(k))]; inv = 1 / dm[k]; res = inv - A @ np.linalg.lstsq(A, inv, rcond=None)[0]; relief = np.std(res) / inv.mean(); d = float(np.median(dm[k]))
+            if relief >= 0.03: continue
+            X = CEN[mid] + ROT[mid].T @ (d * np.array([(u - L[1]) / L[0], (v - L[2]) / L[0], 1])); d0 = (CEN[mid] - X) / np.linalg.norm(CEN[mid] - X); px = d / L[0]; Pk = XYZ[torch.as_tensor(k, device=DEV)].cpu().numpy().astype(float); nor = np.linalg.svd(Pk - Pk.mean(0), full_matrices=False)[2][2]
+            if sum(sees(i, X, d0, px, nor) is not None for i in val) < 3: continue
+            s_, l_ = [i for i in same if sees(i, X, d0, px, nor)], [i for i in lower if sees(i, X, d0, px, nor)]
+            if min(len(s_), len(l_)) >= 8: cand.append((float(RGB[k].mean(1).std()), u, v, relief, X, k, s_, l_, [i for i in val if sees(i, X, d0, px, nor)], px))
+    cand.sort(key=lambda c: -c[0]); chosen = []
+    for t in np.linspace(0, 0.9, PER):                             # from strong to weak texture, at least 150 px apart
+        for j in np.argsort(abs(np.arange(len(cand)) - t * (len(cand) - 1)), kind="stable"):
+            c = cand[j]
+            if all(np.hypot(c[1] - e[1], c[2] - e[2]) > 150 for e in chosen): chosen.append(c); break
+    say(f"{g}: {len(cand)} usable positions, {len(chosen)} patches")
+    for n, (tex, u, v, relief, X, k, s_, l_, va, px) in enumerate(chosen):
+        m = min(len(s_), len(l_), MOST); pick = lambda ids: [ids[int(j)] for j in np.linspace(0, len(ids) - 1, m).round()]; views = []
+        for kind, ids in (("same", pick(s_)), ("low", pick(l_)), ("val", va)):
+            for i in ids:
+                Li = LENS[GROUPS.index(poses["group"].iloc[i])] / 2.4; V, om = motion(i); Y = ROT[i] @ (X - CEN[i]); t = TAU * ((Li[0] * Y[1] / Y[2] + Li[2]) / H - 0.5); Tr = ROT[i] @ (-CEN[i]) + (np.cross(om, Y) - V) * t
+                r = max(Li[0] / Y[2] * px, 1.0) if kind == "low" else 1.0; x0, y0 = int(round(Li[0] * Y[0] / Y[2] + Li[1] - B * r / 2)), int(round(Li[0] * Y[1] / Y[2] + Li[2] - B * r / 2))
+                views.append((kind, ROT[i], Tr, CEN[i], Li[0] / r, (Li[1] - x0) / r - 0.5, (Li[2] - y0) / r - 0.5, crop(i, x0, y0, B, r), i))
+        name = f"{g}_{n}"; patches.append(name); info.append({"patch": name, "flight": g, "u": u, "v": v, "texture": tex, "relief": relief, "px_scene": px, "n_per_group": m, "n_val": len(va)})
+        np.savez(TMP / f"{name}.npz", split=[a[0] for a in views], R=[a[1] for a in views], T=[a[2] for a in views], C=[a[3] for a in views], cam=[a[4:7] for a in views], im=np.stack([a[7] for a in views]), ids=[a[8] for a in views],
+                 X=XYZ.cpu().numpy()[k], col=RGB[k], px=px, centre=X)
+        print(f"   {name}: pixel ({u},{v}), texture {tex:.3f}, relief {relief:.3f}, 2 x {m} train / {len(va)} val photos, {len(k)} starting points", flush=True)
+    photos.clear()
+info = pd.DataFrame(info); info.to_csv(OUT / "patches.csv", index=False)
+if len(patches) < 20:
+    raise RuntimeError("Rule 1 fails: fewer than 20 usable patches")
+photos.clear(); del XYZ, OP
+if DEV == "cuda": torch.cuda.empty_cache()
+fig = np.vstack([np.hstack([d["im"][j] for j in list(np.flatnonzero(d["split"] == "same")[[0, -1]]) + list(np.flatnonzero(d["split"] == "low")[[0, -1]]) + list(np.flatnonzero(d["split"] == "val")[[0, -1]])]) for d in (np.load(TMP / f"{p}.npz") for p in patches)])
+Image.fromarray(fig).resize((fig.shape[1] * 2, fig.shape[0] * 2), 0).save(OUT / "patches.png")
+say(f"{len(patches)} patches written")
+
+# ---------------------------------------------------------------- 3. trainer
+TRAINER = r'''
+import os, sys, time, numpy as np, torch, torch.nn.functional as F
+folder, N, T, dev, jobs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5].split(",")
+B, I = 64, 6
+AX = torch.arange(B, dtype=torch.float32, device=dev)
+def start(d, n, g):
+    px = float(d["px"]); i = g.choice(len(d["X"]), n, replace=n > len(d["X"]))
+    t = lambda a: torch.tensor(np.asarray(a), dtype=torch.float32, device=dev)
+    return dict(x=t(d["X"][i] + g.normal(0, px * .7, (n, 3))), q=t(np.tile([1, 0, 0, 0], (n, 1)) + g.normal(0, .01, (n, 4))), s=t(np.full((n, 3), np.log(px * 80 / np.sqrt(n) * .6))), o=t(np.zeros(n)),
+                c=t((d["col"][i] - .5) / .28209), h=t(np.zeros((n, 3, 3))))
+def render(p, v):
+    X = p["x"] @ v["R"].T + v["T"]; r = torch.argsort(X[:, 2].detach()); X = X[r]; x, y, z = X.unbind(1); f = v["f"]; a, b, c, d = F.normalize(p["q"][r]).unbind(1)
+    Q = torch.stack([1-2*(c*c+d*d), 2*(b*c-a*d), 2*(b*d+a*c), 2*(b*c+a*d), 1-2*(b*b+d*d), 2*(c*d-a*b), 2*(b*d-a*c), 2*(c*d+a*b), 1-2*(b*b+c*c)], 1).view(-1, 3, 3)
+    G = v["R"] @ Q * p["s"][r].exp()[:, None]; J0 = (f / z)[:, None] * (G[:, 0] - (x / z)[:, None] * G[:, 2]); J1 = (f / z)[:, None] * (G[:, 1] - (y / z)[:, None] * G[:, 2])
+    s11, s12, s22 = (J0 * J0).sum(1) + .3, (J0 * J1).sum(1), (J1 * J1).sum(1) + .3; det = s11 * s22 - s12 ** 2        # same 0.3 px filter as the 3DGS rasteriser
+    dx, dy = AX[None] - (f * x / z + v["cx"])[:, None], AX[None] - (f * y / z + v["cy"])[:, None]
+    e = -.5 * ((s22 / det)[:, None, None] * (dx * dx)[:, None, :] + (s11 / det)[:, None, None] * (dy * dy)[:, :, None] - 2 * (s12 / det)[:, None, None] * dx[:, None, :] * dy[:, :, None])
+    al = (torch.sigmoid(p["o"][r])[:, None, None] * e.exp() * (e > -4.5)).clamp(max=.99); lg = torch.log1p(-al); w = al * torch.exp(torch.cumsum(lg, 0) - lg)
+    dr = F.normalize(p["x"][r].detach() - v["C"]); col = (p["c"][r] * .28209 + .5 + .4886 * (p["h"][r] * dr[:, :, None]).sum(1)).clamp(min=0)
+    return torch.einsum("nhw,nc->chw", w, col)
+g1 = torch.exp(-(torch.arange(11., device=dev) - 5) ** 2 / 4.5); g1 /= g1.sum(); K = (g1[:, None] * g1[None])[None, None].expand(3, 1, 11, 11)
+def dssim(a, b):
+    m = lambda t: F.conv2d(t[None], K, groups=3); ma, mb = m(a), m(b); sa, sb, sab = m(a * a) - ma ** 2, m(b * b) - mb ** 2, m(a * b) - ma * mb
+    return 1 - (((2 * ma * mb + 1e-4) * (2 * sab + 9e-4)) / ((ma ** 2 + mb ** 2 + 1e-4) * (sa + sb + 9e-4))).mean()
+def train(p, tr, steps, px, g, first=1., A=None):
+    """Adam with the 3DGS loss, learned affine colour per photo, and the 3DGS-MCMC relocation of dead Gaussians."""
+    p = {k: t.detach().clone().requires_grad_() for k, t in p.items()}; A = (torch.eye(3, 4, device=dev).repeat(len(tr), 1, 1) if A is None else A).detach().clone().requires_grad_()
+    lr = dict(x=px * .25, q=1e-3, s=5e-3, o=.05, c=7.5e-3, h=8e-4); opt = torch.optim.Adam([dict(params=[p[k]], lr=lr[k]) for k in p] + [dict(params=[A], lr=1e-3)], eps=1e-15); order = []; cut = slice(I, B - I)
+    for it in range(steps):
+        opt.param_groups[0]["lr"] = lr["x"] * first * (.01 / first) ** (it / steps)
+        if not order: order = list(g.permutation(len(tr)))
+        i = int(order.pop()); im = torch.einsum("ij,jhw->ihw", A[i][:, :3], render(p, tr[i])) + A[i][:, 3, None, None]; e, t = im[:, cut, cut], tr[i]["im"][:, cut, cut]
+        loss = .8 * (e - t).abs().mean() + .2 * dssim(e, t) + .01 * torch.sigmoid(p["o"]).mean() + .0005 * p["s"].exp().mean() / px
+        opt.zero_grad(); loss.backward(); opt.step()
+        if it % 100 == 99 and it < steps * .8:
+            with torch.no_grad():
+                o = torch.sigmoid(p["o"]); dead = torch.nonzero(o < .005).flatten()
+                if 0 < len(dead) < len(o):
+                    w = (o * (o >= .005)).cpu().numpy().astype(float); j = torch.tensor(g.choice(len(o), len(dead), p=w / w.sum()), device=dev); n = torch.bincount(j, minlength=len(o)).float() + 1
+                    p["o"][:] = torch.where(n > 1, torch.logit(1 - (1 - o.clamp(max=.995)) ** (1 / n)), p["o"])
+                    for k in p: p[k][dead] = p[k][j]
+                    p["x"][dead] += torch.tensor(g.normal(0, .5, (len(dead), 3)), dtype=torch.float32, device=dev) * p["s"][dead].exp(); idx = torch.unique(torch.cat([dead, j]))
+                    for k in p: st = opt.state[p[k]]; st["exp_avg"][idx] = 0; st["exp_avg_sq"][idx] = 0
+    return {k: t.detach() for k, t in p.items()}, A.detach()
+def views(p, vs):
+    with torch.no_grad(): return np.stack([render(p, v)[:, I:B - I, I:B - I].cpu().numpy() for v in vs])
+def score(ims, vs):
+    """Mean squared error of each validation photo after one affine colour fit per photo, the same for every arm."""
+    out, fitted = [], []
+    for a, v in zip(ims, vs):
+        t = v["im"][:, I:B - I, I:B - I].cpu().numpy().reshape(3, -1).T.astype(float); M = np.c_[a.reshape(3, -1).T, np.ones(t.shape[0])]; f = M @ np.linalg.lstsq(M, t, rcond=None)[0]; out.append(((f - t) ** 2).mean()); fitted.append(f.T.reshape(a.shape))
+    return np.array(out), np.stack(fitted).astype(np.float32)
+for job in jobs:
+    name, seed = job.rsplit("_s", 1); seed = int(seed); d = np.load(f"{folder}/{name}.npz"); px = float(d["px"]); t0 = time.time(); V = []
+    for i in range(len(d["split"])):
+        t = lambda a: torch.tensor(np.asarray(a), dtype=torch.float32, device=dev); V.append(dict(R=t(d["R"][i]), T=t(d["T"][i]), C=t(d["C"][i]), f=float(d["cam"][i][0]), cx=float(d["cam"][i][1]), cy=float(d["cam"][i][2]), im=t(d["im"][i].transpose(2, 0, 1) / 255.)))
+    kind = [str(k) for k in d["split"]]; idx = [i for i, k in enumerate(kind) if k != "val"]; tr, va = [V[i] for i in idx], [v for v, k in zip(V, kind) if k == "val"]; n = len(tr); save, mse = {}, {}
+    way = d["C"][idx] - d["centre"]; way = way / np.linalg.norm(way, axis=1, keepdims=True); side = np.linalg.svd(way - way.mean(0), full_matrices=False)[2][0]; o = np.argsort(way @ side, kind="stable"); mixed = np.random.default_rng([seed, 99]).permutation(n)
+    flight = [[i for i in range(n) if kind[idx[i]] == k] for k in ("same", "low")]; every = list(range(n))
+    arms = dict(full=every, full_seed1=every, random_a=mixed[:n // 2], random_b=mixed[n // 2:], sector_a=o[:n // 2], sector_b=o[n // 2:], flight_a=flight[0], flight_b=flight[1])
+    for k, (arm, use) in enumerate(arms.items()):
+        t1, g = time.time(), np.random.default_rng([seed, k]); p = train(start(d, N, g), [tr[int(i)] for i in use], T, px, g)[0]; save[arm] = views(p, va).astype(np.float32); mse[arm] = score(save[arm], va)[0]
+        if not np.isfinite(save[arm]).all(): raise RuntimeError(f"{job} {arm}: the render is not finite")
+        if k == 0: print(job, f"full done, {(time.time() - t1) / T * 1000:.1f} ms per step, {n} photos", flush=True)
+    spread = [float(np.degrees(np.arccos(np.clip(way[np.array(a, int)].mean(0) @ way[np.array(b, int)].mean(0) / np.linalg.norm(way[np.array(a, int)].mean(0)) / np.linalg.norm(way[np.array(b, int)].mean(0)), -1, 1)))) for a, b in ((arms[q + "_a"], arms[q + "_b"]) for q in ("random", "sector", "flight"))]
+    np.savez_compressed(f"{folder}/part_{job}.npz", photo=np.stack([v["im"][:, I:B - I, I:B - I].cpu().numpy() for v in va]).astype(np.float32), angle=spread, **{"mse_" + k: v for k, v in mse.items()}, **{"im_" + k: v for k, v in save.items()})
+    os.replace(f"{folder}/part_{job}.npz", f"{folder}/done_{job}.npz")
+    print(job, f"{(time.time() - t0) / 60:.1f} min |", " ".join(f"{k} {-10 * np.log10(mse[k].mean()):.2f}" for k in mse), flush=True)
+'''
+(TMP / "trainer.py").write_text(TRAINER)
+def worker(jobs, gpu, n=N, t=T, folder=TMP):
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), OMP_NUM_THREADS="2", PYTHONUNBUFFERED="1")
+    return subprocess.Popen([sys.executable, str(TMP / "trainer.py"), str(folder), str(n), str(t), DEV, ",".join(jobs)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+smoke = TMP / "smoke"; smoke.mkdir(exist_ok=True); shutil.copy(TMP / f"{patches[0]}.npz", smoke)
+r = worker([f"{patches[0]}_s0"], 0, 300, 120, smoke); text = r.communicate()[0]
+if r.returncode:
+    raise RuntimeError("Smoke test failed:\n" + text[-3000:])
+say("smoke test passed")
+jobs = [f"{p}_s{s}" for s in SEEDS for p in patches]; todo = [j for j in jobs if not (TMP / f"done_{j}.npz").is_file()]
+import threading
+n_gpu = max(torch.cuda.device_count(), 1); procs = [worker(todo[i::n_gpu], i) for i in range(n_gpu) if todo[i::n_gpu]]; tails = [[] for _ in procs]
+def follow(p, k):
+    for line in p.stdout:
+        tails[k].append(line); say(line.rstrip())
+threads = [threading.Thread(target=follow, args=(p, k)) for k, p in enumerate(procs)]
+for t in threads: t.start()
+for t in threads: t.join()
+for k, p in enumerate(procs):
+    if p.wait():
+        raise RuntimeError("Training failed:\n" + "".join(tails[k][-30:]))
+
+# ---------------------------------------------------------------- 4. results
+from scipy.ndimage import gaussian_filter
+from scipy.stats import spearmanr
+D = {p: np.load(TMP / f"done_{p}_s0.npz") for p in patches}; db = lambda m: -10 * np.log10(m)
+psnr = pd.DataFrame([{"patch": p, **{k[4:]: db(D[p][k].mean()) for k in D[p].files if k.startswith("mse_")}} for p in patches]); psnr.to_csv(OUT / "psnr.csv", index=False)
+print("\nPSNR on the validation photos (dB), mean of the patches\n" + psnr.drop(columns="patch").mean().round(2).to_string())
+print("Angle between the mean viewing directions of the two halves (degrees): random, sector, flight =", np.mean([D[p]["angle"] for p in patches], 0).round(1))
+BANDS, SPLITS = [(0, 1), (1, 2), (2, 4)], ["random", "sector", "flight"]; grey = lambda a: a.mean(1).astype(float)
+def band(a, lo, hi):
+    f = lambda s: np.stack([gaussian_filter(x, s) if s else x for x in a]); return (f(lo) - f(hi))[:, 6:-6, 6:-6]
+def corr(x, y): return float((x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-20))
+def moved(x, y):
+    """Best correlation when every validation photo may be shifted by up to 0.75 px (secondary check: how much is only camera error of the photo)."""
+    fy, fx = np.fft.fftfreq(x.shape[1])[:, None], np.fft.fftfreq(x.shape[2])[None]; out = []
+    for a, b in zip(x, y):
+        F = np.fft.fft2(b); tries = [np.fft.ifft2(F * np.exp(-2j * np.pi * (fx * u + fy * v))).real for u in np.arange(-.75, .76, .25) for v in np.arange(-.75, .76, .25)]; out.append(max(tries, key=lambda t: corr(a, t)))
+    return corr(x, np.stack(out))
+rows = []
+for p, (_, e) in zip(patches, info.iterrows()):
+    G = {k[3:]: grey(D[p][k]) for k in D[p].files if k.startswith("im_")}; t = grey(D[p]["photo"])
+    for lo, hi in BANDS:
+        b = {k: band(v, lo, hi) for k, v in G.items()}; y = band(t, lo, hi); r = {"patch": p, "flight": e["flight"], "band_px": f"{lo}-{hi}", "real": corr(b["full"], y), "real_shifted": moved(b["full"], y), "log_px": np.log(e["px_scene"]), "log_texture": np.log(b["full"].std() + 1e-6)}
+        for q in SPLITS + ["seeds"]:
+            c = corr(b["full"], b["full_seed1"]) if q == "seeds" else corr(b[q + "_a"], b[q + "_b"]); r["agree_" + q] = c; c = max(c, 0); r["pred_" + q] = np.sqrt(2 * c / (1 + c)) if q != "seeds" else np.sqrt(c)
+        rows.append(r)
+t = pd.DataFrame(rows)
+def left_out(x, slope):
+    """Fit on the other flights, predict the flight left out."""
+    out = np.zeros(len(t))
+    for b in t["band_px"].unique():
+        for g in t["flight"].unique():
+            a, h = (t["band_px"] == b) & (t["flight"] != g), (t["band_px"] == b) & (t["flight"] == g)
+            if slope: out[h] = np.polyval(np.polyfit(t.loc[a, x], t.loc[a, "real"], 1), t.loc[h, x])
+            else: out[h] = t.loc[h, x] + (t.loc[a, "real"] - t.loc[a, x]).mean()
+    return out.clip(0, 1)
+t["base_pixel_size"], t["base_texture"], t["base_random_constant"] = left_out("log_px", True), left_out("log_texture", True), left_out("pred_random", False)
+for q in ("sector", "flight"): t[f"extra_{q}_constant"] = left_out("pred_" + q, False)
+t["extra_random_line"] = left_out("pred_random", True); t.to_csv(OUT / "trust.csv", index=False)
+M = [c for c in t if c.startswith(("pred_", "base_", "extra_"))]; err = pd.DataFrame({m: (t[m] - t["real"]).abs().groupby(t["patch"]).mean() for m in M}); bias = pd.Series({m: (t[m] - t["real"]).mean() for m in M})
+bands = pd.DataFrame({b: {m: (x[m] - x["real"]).mean() for m in M} for b, x in t.groupby("band_px")}); rank = pd.Series({m: np.mean([spearmanr(x[m], x["real"])[0] for _, x in t.groupby("band_px")]) for m in M})
+print("\nReal match of the full model with the photos, by band\n" + t.groupby("band_px")[["real", "real_shifted"] + ["agree_" + q for q in SPLITS + ["seeds"]]].mean().round(3).to_string())
+print("\nPrediction of that match: error (smaller is better), bias (+ = too optimistic), rank correlation over the patches, bias by band\n" + pd.concat([err.mean().rename("error"), bias.rename("bias"), rank.rename("rank"), bands], axis=1).round(3).to_string())
+rng, n = np.random.default_rng(0), len(err); pick = rng.integers(0, n, (20000, n)); base = ["base_pixel_size", "base_texture", "base_random_constant"]; verdict, passed = {}, []
+print("\nError of the baseline minus error of the split, with the 97.5% patch interval")
+for q in ("sector", "flight"):
+    good = abs(bias["pred_" + q]) <= 0.05; verdict[q] = {"error": float(err["pred_" + q].mean()), "bias": float(bias["pred_" + q])}
+    for b in base:
+        d = (err[b] - err["pred_" + q]).to_numpy(); lo, hi = np.quantile(d[pick].mean(1), [0.0125, 0.9875]); good &= bool(lo > 0); verdict[q][b] = [float(d.mean()), float(lo), float(hi)]; print(f"   {q:7s} against {b[5:]:16s} {d.mean():+.3f} [{lo:+.3f}, {hi:+.3f}]")
+    if good: passed.append(q)
+summary = {"patches": n, "N": N, "T": T, "rule": verdict, "passed": passed, "go_on": bool(n >= 20 and passed), "minutes": (time.time() - T0) / 60, "test_images_opened": 0}; (OUT / "summary.json").write_text(json.dumps(summary, indent=2))
+print(f"\nDECISION: {'GO ON with ' + str(passed) if summary['go_on'] else 'DROP the idea'} ({n} patches)")
+zp = WORK / "4px_zeit_E21_01_results.zip"
+with zipfile.ZipFile(zp, "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(OUT.iterdir()): z.write(f, "E21_01/" + f.name)
+    for p in patches: z.write(TMP / f"done_{p}_s0.npz", f"E21_01/renders/{p}.npz")
+say(f"E21.01 DONE | {zp.name} {zp.stat().st_size / 2**20:.1f} MB | SHA256 {sha(zp)}")
+try:
+    from IPython.display import HTML, display
+    display(HTML(f'<a id="e2101" href="{zp.name}" download>Download {zp.name}</a><script>document.getElementById("e2101").click()</script>'))
+except Exception: pass
